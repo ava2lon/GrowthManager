@@ -162,3 +162,23 @@ Example social draft update:\n\n```http\nPATCH /api/v1/social/posts\nAuthorizati
 - `GET /api/v1/webhooks/{subscriptionId}/deliveries` — requires `webhooks:read`; lists deliveries belonging to that workspace subscription, with bounded pagination and an optional persisted delivery `status` filter. Attempt response bodies and signing secrets are not returned.
 
 These are read-only API surfaces. Subscription creation, pause/resume, secret rotation, and manual redelivery remain available through the existing administrator dashboard actions; API-key mutation routes are not exposed until their security and idempotency contracts are implemented and tested.
+
+
+### Create a LinkedIn draft
+
+`POST /api/v1/social/drafts` requires `social:write` and an `Idempotency-Key`. This first provider-specific creation endpoint supports LinkedIn text-only drafts. It accepts 1–10 connected LinkedIn member or organization accounts belonging to one active workspace brand, verifies each account's matching publishing scope and eligible organization role, and creates the content post, publishing targets and audit record atomically with the idempotency response. Request bodies are limited to 16 KiB. This endpoint creates drafts only; it does not publish or schedule content.
+
+```http
+POST /api/v1/social/drafts
+Authorization: Bearer gm_live_<prefix>_<secret>
+Idempotency-Key: linkedin-draft-create-0001
+Content-Type: application/json
+
+{
+  "provider": "LINKEDIN",
+  "accountIds": ["connected_linkedin_account_id"],
+  "body": "A LinkedIn post draft"
+}
+```
+
+Identical requests replay the original successful response for 24 hours. Reusing a key with a different request body returns 409; concurrent duplicates return 409 while the first request is processing. Other providers and media-bearing formats are intentionally not accepted by this endpoint until their existing provider-specific media and metadata requirements are implemented.
