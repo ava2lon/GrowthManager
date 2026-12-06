@@ -88,6 +88,99 @@ enum MediaAssetStatus {
   DELETED
 }
 
+
+// ============================================
+// CRM Enums (Phase 5)
+// ============================================
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  UNQUALIFIED
+  CONVERTED
+  LOST
+}
+
+enum LeadSourceType {
+  WEBSITE_FORM
+  WEBSITE_CHAT
+  WEBSITE_POPUP
+  LANDING_PAGE
+  SOCIAL_MEDIA
+  EMAIL_CAMPAIGN
+  REFERRAL
+  DIRECT
+  ORGANIC_SEARCH
+  PAID_SEARCH
+  TRADE_SHOW
+  WEBINAR
+  COLD_OUTREACH
+  PARTNER
+  OTHER
+}
+
+enum ContactType {
+  PERSON
+  COMPANY
+}
+
+enum DealStatus {
+  OPEN
+  WON
+  LOST
+}
+
+enum PipelineStageType {
+  LEAD
+  QUALIFIED
+  PROPOSAL
+  NEGOTIATION
+  CLOSED_WON
+  CLOSED_LOST
+}
+
+enum ActivityType {
+  NOTE
+  TASK
+  CALL
+  MEETING
+  EMAIL
+  FOLLOW_UP
+  DEMO
+  PROPOSAL_SENT
+  CONTRACT_SENT
+}
+
+enum ActivityStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum FormFieldType {
+  TEXT
+  TEXTAREA
+  EMAIL
+  PHONE
+  NUMBER
+  SELECT
+  MULTISELECT
+  CHECKBOX
+  RADIO
+  DATE
+  HIDDEN
+  RECAPTCHA
+}
+
 model User {
   id           String                @id @default(cuid())
   name         String?
@@ -109,6 +202,25 @@ model User {
   contentReviewEmailDigests ContentReviewEmailDigest[]
   socialIncidentEmailDeliveries WorkspaceIncidentEmailDelivery[]
   aiGenerations AIGeneration[]
+  createdLeadSources     LeadSource[]        @relation("LeadSourceCreatedBy")
+  createdContacts        Contact[]           @relation("ContactCreatedBy")
+  updatedContacts        Contact[]           @relation("ContactUpdatedBy")
+  assignedLeads          Lead[]              @relation("LeadAssignedTo")
+  createdLeads           Lead[]              @relation("LeadCreatedBy")
+  updatedLeads           Lead[]              @relation("LeadUpdatedBy")
+  leadActivities         LeadActivity[]      @relation("LeadActivityUser")
+  fromLeadAssignments    LeadAssignment[]    @relation("LeadAssignmentFrom")
+  toLeadAssignments      LeadAssignment[]    @relation("LeadAssignmentTo")
+  createdPipelines       Pipeline[]          @relation("PipelineCreatedBy")
+  createdDeals           Deal[]              @relation("DealCreatedBy")
+  updatedDeals           Deal[]              @relation("DealUpdatedBy")
+  ownedDeals             Deal[]              @relation("DealOwner")
+  dealStageHistory       DealStageHistory[]  @relation("DealStageHistoryChangedBy")
+  crmActivities          CRMActivity[]       @relation("CRMActivityUser")
+  crmNotes               CRMNote[]           @relation("CRMNoteUser")
+  assignedCrmTasks       CRMTask[]           @relation("CRMTaskAssignedTo")
+  createdCrmTasks        CRMTask[]           @relation("CRMTaskCreatedBy")
+  createdCrmForms        CRMForm[]           @relation("CRMFormCreatedBy")
 }
 
 model Workspace {
@@ -145,6 +257,22 @@ model Workspace {
   webhookDeliveries WebhookDelivery[]
   apiKeys WorkspaceApiKey[]
   apiIdempotencyRecords ApiIdempotencyRecord[]
+  leadSources        LeadSource[]
+  contacts           Contact[]
+  contactTags        ContactTag[]
+  leads              Lead[]
+  leadActivities     LeadActivity[]
+  leadAssignments    LeadAssignment[]
+  pipelines          Pipeline[]
+  pipelineStages     PipelineStage[]
+  deals              Deal[]
+  dealContacts       DealContact[]
+  dealStageHistory   DealStageHistory[]
+  crmActivities      CRMActivity[]
+  crmNotes           CRMNote[]
+  crmTasks           CRMTask[]
+  crmForms           CRMForm[]
+  crmFormSubmissions CRMFormSubmission[]
 }
 
 model WorkspaceApiKey {
@@ -1273,6 +1401,516 @@ model WebhookDeliveryAttempt {
   @@index([workspaceId, deliveryId, attemptNumber])
 }
 
+// ============================================
+// CRM Models (Phase 5)
+// ============================================
+
+model LeadSource {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  type        LeadSourceType
+  description String?
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  utmTerm     String?
+  utmContent  String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy   User?     @relation("LeadSourceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  leads       Lead[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, name])
+  @@index([workspaceId, type])
+  @@index([workspaceId, isActive])
+}
+
+model Contact {
+  id             String      @id @default(cuid())
+  workspaceId    String
+  type           ContactType @default(PERSON)
+  firstName      String?
+  lastName       String?
+  companyName    String?
+  jobTitle       String?
+  email          String?     @db.VarChar(320)
+  phone          String?     @db.VarChar(50)
+  secondaryEmail String?    @db.VarChar(320)
+  secondaryPhone String?    @db.VarChar(50)
+  address        String?
+  city           String?
+  state          String?
+  postalCode     String?
+  country        String?
+  website        String?
+  linkedinUrl    String?
+  twitterHandle  String?
+  notes          String?
+  timezone       String?
+  language       String?
+  avatarUrl      String?
+  isDeleted      Boolean     @default(false)
+  deletedAt      DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  createdById    String?
+  updatedById    String?
+  workspace      Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy      User?       @relation("ContactCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy      User?       @relation("ContactUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  leads          Lead[]
+  deals          DealContact[] @relation("DealContact")
+  primaryDeals    Deal[] @relation("DealPrimaryContact")
+  tags           ContactTagAssignment[]
+  activities     CRMActivity[] @relation("ContactCRMActivities")
+  crmNotes       CRMNote[] @relation("ContactCRMNotes")
+  tasks          CRMTask[] @relation("ContactCRMTasks")
+  formSubmissions CRMFormSubmission[] @relation("ContactFormSubmissions")
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, type])
+  @@index([workspaceId, companyName])
+  @@index([workspaceId, isDeleted])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, email])
+  @@index([workspaceId, phone])
+}
+
+model ContactTag {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  color       String   @default("#6366f1")
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  assignments ContactTagAssignment[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, name])
+  @@index([workspaceId])
+}
+
+model ContactTagAssignment {
+  id        String   @id @default(cuid())
+  contactId String
+  tagId     String
+  createdAt DateTime @default(now())
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tag       ContactTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([contactId, tagId])
+  @@index([contactId])
+  @@index([tagId])
+}
+
+model Lead {
+  id              String      @id @default(cuid())
+  workspaceId     String
+  sourceId        String?
+  contactId       String?
+  assignedToId    String?
+  status          LeadStatus  @default(NEW)
+  score           Int         @default(0)
+  title           String?
+  description     String?
+  value           Decimal?    @db.Decimal(12, 2)
+  currency        String      @default("USD")
+  expectedCloseAt DateTime?
+  utmSource       String?
+  utmMedium       String?
+  utmCampaign     String?
+  utmTerm         String?
+  utmContent      String?
+  referrerUrl     String?
+  landingPageUrl  String?
+  ipAddress       String?     @db.VarChar(45)
+  userAgent       String?     @db.Text
+  metadata        Json?
+  isDeleted       Boolean     @default(false)
+  deletedAt       DateTime?
+  convertedAt     DateTime?
+  convertedToDealId String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  createdById     String?
+  updatedById     String?
+  workspace       Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  source          LeadSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  contact         Contact?    @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  assignedTo      User?       @relation("LeadAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdBy       User?       @relation("LeadCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy       User?       @relation("LeadUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  activities      LeadActivity[]
+  assignments     LeadAssignment[]
+  formSubmissions CRMFormSubmission[]
+  crmActivities   CRMActivity[] @relation("LeadCRMActivities")
+  crmNotes        CRMNote[] @relation("LeadCRMNotes")
+  crmTasks        CRMTask[] @relation("LeadCRMTasks")
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status])
+  @@index([workspaceId, assignedToId])
+  @@index([workspaceId, sourceId])
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, isDeleted])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, score])
+}
+
+model LeadActivity {
+  id          String      @id @default(cuid())
+  leadId      String
+  workspaceId String
+  userId      String?
+  type        ActivityType
+  title       String
+  description String?
+  metadata    Json?
+  occurredAt  DateTime    @default(now())
+  createdAt   DateTime    @default(now())
+  lead        Lead        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User?       @relation("LeadActivityUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  @@index([leadId, occurredAt])
+  @@index([workspaceId, type])
+  @@index([workspaceId, userId])
+}
+
+model LeadAssignment {
+  id          String   @id @default(cuid())
+  leadId      String
+  workspaceId String
+  fromUserId  String?
+  toUserId    String
+  reason      String?
+  assignedAt  DateTime @default(now())
+  lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  fromUser    User?    @relation("LeadAssignmentFrom", fields: [fromUserId], references: [id], onDelete: SetNull)
+  toUser      User     @relation("LeadAssignmentTo", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([leadId, assignedAt])
+  @@index([workspaceId, toUserId])
+}
+
+model Pipeline {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  description String?
+  isDefault   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String?
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy   User?     @relation("PipelineCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  stages      PipelineStage[]
+  deals       Deal[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, name])
+  @@index([workspaceId, isActive])
+  @@index([workspaceId, isDefault])
+}
+
+model PipelineStage {
+  id          String         @id @default(cuid())
+  pipelineId  String
+  workspaceId String
+  name        String
+  type        PipelineStageType
+  order       Int
+  probability Int            @default(0)
+  color       String         @default("#6366f1")
+  description String?
+  isActive    Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  pipeline    Pipeline       @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  deals       Deal[]
+  fromStageHistory DealStageHistory[] @relation("StageHistoryFrom")
+  toStageHistory   DealStageHistory[] @relation("StageHistoryTo")
+
+  @@unique([workspaceId, id])
+  @@unique([pipelineId, order])
+  @@unique([pipelineId, name])
+  @@index([pipelineId, order])
+  @@index([workspaceId])
+}
+
+model Deal {
+  id              String      @id @default(cuid())
+  workspaceId     String
+  pipelineId      String
+  stageId         String
+  contactId       String?
+  
+  ownerId         String?
+  name            String
+  description     String?
+  value           Decimal     @db.Decimal(12, 2)
+  currency        String      @default("USD")
+  status          DealStatus  @default(OPEN)
+  probability     Int         @default(0)
+  expectedCloseAt DateTime?
+  actualCloseAt   DateTime?
+  lostReason      String?
+  wonReason       String?
+  metadata        Json?
+  isDeleted       Boolean     @default(false)
+  deletedAt       DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  createdById     String?
+  updatedById     String?
+  workspace       Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  pipeline        Pipeline    @relation(fields: [pipelineId], references: [id], onDelete: Restrict)
+  stage           PipelineStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  contact         Contact?    @relation("DealPrimaryContact", fields: [contactId], references: [id], onDelete: SetNull)
+  
+  owner           User?       @relation("DealOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdBy       User?       @relation("DealCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy       User?       @relation("DealUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  activities      CRMActivity[] @relation("DealCRMActivities")
+  stageHistory    DealStageHistory[] @relation("DealStageHistory")
+  contacts        DealContact[] @relation("DealContacts")
+  crmNotes        CRMNote[] @relation("DealCRMNotes")
+  crmTasks        CRMTask[] @relation("DealCRMTasks")
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, pipelineId])
+  @@index([workspaceId, stageId])
+  @@index([workspaceId, ownerId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, expectedCloseAt])
+  @@index([workspaceId, isDeleted])
+  @@index([workspaceId, createdAt])
+}
+
+model DealContact {
+  id        String   @id @default(cuid())
+  workspaceId String
+  dealId    String
+  contactId String
+  role      String   @default("PRIMARY")
+  createdAt DateTime @default(now())
+  deal      Deal     @relation("DealContacts", fields: [dealId], references: [id], onDelete: Cascade)
+  contact   Contact  @relation("DealContact", fields: [contactId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([dealId, contactId])
+  @@index([dealId])
+  @@index([contactId])
+}
+
+model DealStageHistory {
+  id          String   @id @default(cuid())
+  dealId      String
+  workspaceId String
+  fromStageId String?
+  toStageId   String
+  changedById String?
+  changedAt   DateTime @default(now())
+  metadata    Json?
+  deal        Deal     @relation("DealStageHistory", fields: [dealId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  fromStage   PipelineStage? @relation("StageHistoryFrom", fields: [fromStageId], references: [id], onDelete: SetNull)
+  toStage     PipelineStage  @relation("StageHistoryTo", fields: [toStageId], references: [id], onDelete: Restrict)
+  changedBy   User?        @relation("DealStageHistoryChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  @@index([dealId, changedAt])
+  @@index([workspaceId])
+}
+
+model CRMActivity {
+  id          String       @id @default(cuid())
+  workspaceId String
+  dealId      String?
+  contactId   String?
+  leadId      String?
+  userId      String?
+  type        ActivityType
+  title       String
+  description String?
+  status      ActivityStatus @default(PENDING)
+  priority    TaskPriority   @default(MEDIUM)
+  dueAt       DateTime?
+  completedAt DateTime?
+  metadata    Json?
+  occurredAt  DateTime       @default(now())
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  deal        Deal?          @relation("DealCRMActivities", fields: [dealId], references: [id], onDelete: Cascade)
+  contact     Contact?       @relation("ContactCRMActivities", fields: [contactId], references: [id], onDelete: Cascade)
+  lead        Lead?          @relation("LeadCRMActivities", fields: [leadId], references: [id], onDelete: Cascade)
+  user        User?          @relation("CRMActivityUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, type])
+  @@index([workspaceId, status])
+  @@index([workspaceId, userId])
+  @@index([dealId, occurredAt])
+  @@index([contactId, occurredAt])
+  @@index([leadId, occurredAt])
+  @@index([workspaceId, dueAt])
+}
+
+model CRMNote {
+  id          String   @id @default(cuid())
+  workspaceId String
+  contactId   String?
+  dealId      String?
+  leadId      String?
+  userId      String
+  content     String   @db.Text
+  isPrivate   Boolean  @default(false)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact     Contact?  @relation("ContactCRMNotes", fields: [contactId], references: [id], onDelete: Cascade)
+  deal        Deal?     @relation("DealCRMNotes", fields: [dealId], references: [id], onDelete: Cascade)
+  lead        Lead?     @relation("LeadCRMNotes", fields: [leadId], references: [id], onDelete: Cascade)
+  user        User      @relation("CRMNoteUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, userId])
+  @@index([contactId, createdAt])
+  @@index([dealId, createdAt])
+  @@index([leadId, createdAt])
+}
+
+model CRMTask {
+  id          String       @id @default(cuid())
+  workspaceId String
+  contactId   String?
+  dealId      String?
+  leadId      String?
+  assignedToId String?
+  createdById String
+  title       String
+  description String?
+  type        ActivityType @default(TASK)
+  status      ActivityStatus @default(PENDING)
+  priority    TaskPriority   @default(MEDIUM)
+  dueAt       DateTime?
+  completedAt DateTime?
+  metadata    Json?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact     Contact?       @relation("ContactCRMTasks", fields: [contactId], references: [id], onDelete: Cascade)
+  deal        Deal?          @relation("DealCRMTasks", fields: [dealId], references: [id], onDelete: Cascade)
+  lead        Lead?          @relation("LeadCRMTasks", fields: [leadId], references: [id], onDelete: Cascade)
+  assignedTo  User?          @relation("CRMTaskAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdBy   User           @relation("CRMTaskCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status])
+  @@index([workspaceId, assignedToId])
+  @@index([workspaceId, dueAt])
+  @@index([contactId, dueAt])
+  @@index([dealId, dueAt])
+  @@index([leadId, dueAt])
+}
+
+model CRMForm {
+  id            String       @id @default(cuid())
+  workspaceId   String
+  name          String
+  description   String?
+  submitButtonText String   @default("Submit")
+  successMessage String     @default("Thank you for your submission!")
+  redirectUrl   String?
+  isActive      Boolean      @default(true)
+  requireRecaptcha Boolean   @default(false)
+  recaptchaSiteKey String?
+  recaptchaSecretKey String?
+  notifyEmails  String[]     @default([])
+  webhookUrl    String?
+  metadata      Json?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  createdById   String?
+  workspace     Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy     User?        @relation("CRMFormCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  fields        CRMFormField[]
+  submissions   CRMFormSubmission[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, name])
+  @@index([workspaceId, isActive])
+}
+
+model CRMFormField {
+  id          String         @id @default(cuid())
+  formId      String
+  label       String
+  type        FormFieldType
+  name        String
+  placeholder String?
+  helpText    String?
+  isRequired  Boolean        @default(false)
+  order       Int
+  options     Json?
+  validation  Json?
+  defaultValue Json?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  form        CRMForm        @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@unique([formId, name])
+  @@index([formId, order])
+}
+
+model CRMFormSubmission {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  formId          String
+  contactId       String?
+  leadId          String?
+  data            Json
+  utmSource       String?
+  utmMedium       String?
+  utmCampaign     String?
+  utmTerm         String?
+  utmContent      String?
+  referrerUrl     String?
+  landingPageUrl  String?
+  ipAddress       String?  @db.VarChar(45)
+  userAgent       String?  @db.Text
+  recaptchaScore  Float?
+  status          String   @default("PENDING")
+  processedAt     DateTime?
+  errorMessage    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  form            CRMForm   @relation(fields: [formId], references: [id], onDelete: Cascade)
+  contact         Contact?  @relation("ContactFormSubmissions", fields: [contactId], references: [id], onDelete: SetNull)
+  lead            Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, formId])
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, leadId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, createdAt])
+}
 model SocialIncidentSyncState {
   phase      String   @id
   cursor     String?
