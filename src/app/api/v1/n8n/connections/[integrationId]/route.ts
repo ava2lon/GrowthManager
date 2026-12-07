@@ -1,11 +1,10 @@
-// n8n connections detail route - Phase 6
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
 import {apiErrorResponse,createRequestId,internalApiErrorResponse} from "@/lib/api-response";
 import {getWebsiteWorkspaceContext} from "@/lib/websites/access";
 import {authenticateApiKey} from "@/lib/api-key-auth";
 import {claimApiIdempotency,releaseApiIdempotencyClaim} from "@/lib/api-idempotency";
-import {n8nConnectionPatchSchema,n8nQuerySchema} from "@/lib/n8n/validation";
+import {n8nConnectionPatchSchema} from "@/lib/n8n/validation";
 import {hasMinimumWorkspaceRole} from "@/lib/workspace-access";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -110,7 +109,7 @@ export async function PATCH(request:Request,{params}:{params:Promise<{integratio
   if(bearer){
    const idempotencyKey=request.headers.get("idempotency-key");
    if(!idempotencyKey||!IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey))return apiErrorResponse("VALIDATION_ERROR","A valid Idempotency-Key header (8–128 allowed characters) is required for API-key mutation requests.",400,requestId);
-   const claim=await claimApiIdempotency({workspaceId,idempotencyKey,method:"PATCH",route:`/api/v1/n8n/connections/${integrationId}`,requestBody:body.text});
+   const claim=await claimApiIdempotency({workspaceId,idempotencyKey,method:"PATCH",route:"/api/v1/n8n/connections/"+integrationId,requestBody:body.text});
    if(claim.kind==="CONFLICT")return apiErrorResponse("CONFLICT","Idempotency key was already used with a different request.",409,requestId);
    if(claim.kind==="IN_PROGRESS")return apiErrorResponse("CONFLICT","A request with this idempotency key is still processing.",409,requestId);
    if(claim.kind==="REPLAY")return NextResponse.json(claim.body,{status:claim.statusCode,headers:{"Cache-Control":"no-store","Idempotency-Replayed":"true"}});
@@ -128,7 +127,7 @@ export async function PATCH(request:Request,{params}:{params:Promise<{integratio
    let credentials:{baseUrl:string;apiKey:string};
    if(integration.credentialsEncrypted){
     try{credentials=decryptIntegrationCredentials(integration.credentialsEncrypted,workspaceId,integrationId) as {baseUrl:string;apiKey:string};}catch{return apiErrorResponse("VALIDATION_ERROR","Could not decrypt saved n8n credentials. Reconnect the integration.",400,requestId);}
-   }else{credentials={baseUrl:"",apiKey:"";}
+   }else{credentials={baseUrl:"",apiKey:""}};
    const baseUrl=parsed.data.baseUrl??credentials.baseUrl;
    const apiKey=parsed.data.apiKey??credentials.apiKey;
    try{
@@ -192,7 +191,7 @@ export async function DELETE(request:Request,{params}:{params:Promise<{integrati
   if(bearer){
    const idempotencyKey=request.headers.get("idempotency-key");
    if(!idempotencyKey||!IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey))return apiErrorResponse("VALIDATION_ERROR","A valid Idempotency-Key header (8–128 allowed characters) is required for API-key mutation requests.",400,requestId);
-   const claim=await claimApiIdempotency({workspaceId,idempotencyKey,method:"DELETE",route:`/api/v1/n8n/connections/${integrationId}`,requestBody:""});
+   const claim=await claimApiIdempotency({workspaceId,idempotencyKey,method:"DELETE",route:"/api/v1/n8n/connections/"+integrationId,requestBody:""});
    if(claim.kind==="CONFLICT")return apiErrorResponse("CONFLICT","Idempotency key was already used with a different request.",409,requestId);
    if(claim.kind==="IN_PROGRESS")return apiErrorResponse("CONFLICT","A request with this idempotency key is still processing.",409,requestId);
    if(claim.kind==="REPLAY")return NextResponse.json(claim.body,{status:claim.statusCode,headers:{"Cache-Control":"no-store","Idempotency-Replayed":"true"}});
