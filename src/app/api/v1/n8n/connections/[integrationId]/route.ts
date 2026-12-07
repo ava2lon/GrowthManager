@@ -127,7 +127,7 @@ export async function PATCH(request:Request,{params}:{params:Promise<{integratio
    let credentials:{baseUrl:string;apiKey:string};
    if(integration.credentialsEncrypted){
     try{credentials=decryptIntegrationCredentials(integration.credentialsEncrypted,workspaceId,integrationId) as {baseUrl:string;apiKey:string};}catch{return apiErrorResponse("VALIDATION_ERROR","Could not decrypt saved n8n credentials. Reconnect the integration.",400,requestId);}
-   }else{credentials={baseUrl:"",apiKey:"");}
+   }else{credentials={baseUrl:"",apiKey:"";}
    const baseUrl=parsed.data.baseUrl??credentials.baseUrl;
    const apiKey=parsed.data.apiKey??credentials.apiKey;
    try{
