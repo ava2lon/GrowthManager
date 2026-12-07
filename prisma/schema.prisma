@@ -221,6 +221,7 @@ model User {
   assignedCrmTasks       CRMTask[]           @relation("CRMTaskAssignedTo")
   createdCrmTasks        CRMTask[]           @relation("CRMTaskCreatedBy")
   createdCrmForms        CRMForm[]           @relation("CRMFormCreatedBy")
+  syncedN8nWorkflows     N8nWorkflow[]
 }
 
 model Workspace {
@@ -645,6 +646,9 @@ model Integration {
   lastValidatedAt DateTime?
   lastExecutionSyncAt DateTime?
   lastExecutionSyncCursor String? @db.Text
+  syncEnabled Boolean @default(false)
+  syncIntervalMinutes Int @default(60)
+  retentionDays Int @default(30)
   lastErrorAt DateTime?
   lastErrorCode String?
   createdAt   DateTime  @default(now())
@@ -654,6 +658,7 @@ model Integration {
   automationAlertDeliveries AutomationAlertDelivery[]
   resendWebhookEvents ResendWebhookEvent[]
   n8nExecutionSnapshots N8nExecutionSnapshot[]
+  n8nWorkflows N8nWorkflow[]
   @@unique([workspaceId, provider])
   @@unique([workspaceId, id])
   @@index([workspaceId, status, updatedAt])
@@ -681,6 +686,28 @@ model N8nExecutionSnapshot {
   @@index([workspaceId, startedAt])
   @@index([workspaceId, integrationId, status, startedAt], map: "N8nExecutionSnapshot_workspaceId_integrationId_status_startedAt")
   @@index([workspaceId, workflowId, startedAt])
+}
+
+model N8nWorkflow {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  integrationId String
+  externalId    String
+  name          String
+  active        Boolean  @default(false)
+  tags          String[]
+  nodeCount     Int      @default(0)
+  connectionCount Int   @default(0)
+  createdAt     DateTime?
+  updatedAt     DateTime?
+  lastSyncedAt  DateTime @default(now())
+  syncedById    String?
+  integration   Integration @relation(fields: [workspaceId, integrationId], references: [workspaceId, id], onDelete: Cascade)
+  syncedBy      User?    @relation(fields: [syncedById], references: [id], onDelete: SetNull)
+  @@unique([workspaceId, integrationId, externalId])
+  @@index([workspaceId, integrationId, active])
+  @@index([workspaceId, lastSyncedAt])
+  @@index([integrationId, externalId])
 }
 
 model Automation {

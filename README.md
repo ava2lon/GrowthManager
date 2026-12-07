@@ -274,3 +274,16 @@ Workspace owners and administrators choose the provider/model and set a monthly 
 Apply the committed migration `20261111180000_phase4_ai_content_growth_assistant` using `npm run db:deploy` only after verifying the configured GrowthManager database target. Do not use `prisma db push` in production.
 
 Generated output is editable and can be saved explicitly to the content library as a DRAFT. The assistant never approves, schedules, or publishes AI-generated content. AI usage metadata reports provider token counts when available; monetary cost remains unset unless a provider supplies reliable cost data. Deleting a campaign clears its optional association from retained AI history so campaign maintenance does not remove generation records.
+
+
+## Phase 6: n8n Workflow Management
+
+Workspace-scoped n8n workflow management: connections, workflow discovery/sync, execution monitoring, and webhook event integration. See [docs/n8n.md](docs/n8n.md) for endpoints, dashboard pages, security model, environment variables, and migrations.
+
+- Connections: `GET/POST /api/v1/n8n/connections`, `GET/PATCH/DELETE /api/v1/n8n/connections/[integrationId]`
+- Workflows: `GET/POST /api/v1/n8n/workflows`, `GET /api/v1/n8n/workflows/[workflowId]`, `POST /api/v1/n8n/workflows/[workflowId]/activate`
+- Executions: `GET /api/v1/n8n/executions`, `GET /api/v1/n8n/executions/[executionId]`, `POST /api/v1/n8n/executions/[executionId]/retry`
+- Settings: `GET/PATCH /api/v1/n8n/settings`
+- Dashboard: `/dashboard/integrations/n8n` and sub-pages (`connections`, `workflows`, `executions`, `settings`)
+
+Credentials are encrypted at rest (AES-256-GCM), never returned in responses/logs/UI, and SSRF is prevented via strict hostname validation (`*.app.n8n.cloud` or `N8N_ALLOWED_HOSTS` only).

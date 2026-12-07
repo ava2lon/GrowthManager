@@ -9,6 +9,19 @@ export const WORKSPACE_WEBHOOK_EVENT_TYPES = [
   "social.incident.resolved",
   "automation.alert.created",
   "automation.alert.resolved",
+  "n8n.contact.created",
+  "n8n.contact.updated",
+  "n8n.lead.created",
+  "n8n.lead.updated",
+  "n8n.lead.assigned",
+  "n8n.lead.converted",
+  "n8n.deal.created",
+  "n8n.deal.updated",
+  "n8n.deal.won",
+  "n8n.deal.lost",
+  "n8n.task.created",
+  "n8n.task.completed",
+  "n8n.form.submitted",
 ] as const;
 
 export type WorkspaceWebhookEventInput = {
