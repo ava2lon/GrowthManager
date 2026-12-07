@@ -1,3 +1,4 @@
+// n8n connections detail route - Phase 6
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
 import {apiErrorResponse,createRequestId,internalApiErrorResponse} from "@/lib/api-response";
