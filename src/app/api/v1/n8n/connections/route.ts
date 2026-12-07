@@ -73,7 +73,7 @@ export async function GET(request:Request){
   const query=n8nQuerySchema.safeParse(Object.fromEntries(url.searchParams));
   if(!query.success)return apiErrorResponse("VALIDATION_ERROR","Invalid query parameters.",400,requestId);
   const {page,limit,search,status,active,integrationId,sortBy,sortOrder}=query.data;
-  const where:{workspaceId:string;provider:string;status?:string;name?:{contains:string;mode:string};}={workspaceId,provider:"n8n"};
+  const where:{workspaceId:string;provider:string;status?:string;name?:{contains:string;mode:"insensitive"};}={workspaceId,provider:"n8n"};
   if(status)where.status=status;
   if(active!==undefined)where.status=active?"CONNECTED":"DISCONNECTED";
   if(search)where.name={contains:search,mode:"insensitive"};
@@ -144,7 +144,7 @@ export async function POST(request:Request){
    return apiErrorResponse("CONFLICT","An n8n integration is already configured in this workspace.",409,requestId);
   }
   connection=await db.$transaction(async tx=>{
-   const created=existing?await tx.integration.update({where:{id:existing.id},data:{name:"n8n",status:"CONNECTED",credentialsEncrypted:encrypted,lastValidatedAt:new Date(),lastErrorAt:null,lastErrorCode:null},select:{id:true,name:true,status:true,lastValidatedAt:true,updatedAt:true}}):await tx.integration.create({data:{workspaceId,provider:"n8n",name:"n8n",status:"CONNECTED",credentialsEncrypted:encrypted,lastValidatedAt:new Date()},select:{id:true,name:true,status:true,lastValidatedAt:true,createdAt:true,updatedAt:true}});
+   const created=existing?await tx.integration.update({where:{id:existing.id},data:{name:"n8n",status:"CONNECTED",credentialsEncrypted:encrypted,lastValidatedAt:new Date(),lastErrorAt:null,lastErrorCode:null},select:{id:true,name:true,status:true,lastValidatedAt:true,createdAt:true,updatedAt:true}}):await tx.integration.create({data:{workspaceId,provider:"n8n",name:"n8n",status:"CONNECTED",credentialsEncrypted:encrypted,lastValidatedAt:new Date()},select:{id:true,name:true,status:true,lastValidatedAt:true,createdAt:true,updatedAt:true}});
    await tx.activityLog.create({data:{workspaceId,userId,action:"integration.n8n_connected",entityType:"integration",entityId:created.id,metadata:{provider:"n8n",validation:"success"}}});
    if(idempotencyRecordId){
     const responseBody={data:{...created,createdAt:created.createdAt?.toISOString()??null,updatedAt:created.updatedAt?.toISOString()??null},request_id:requestId};

@@ -34,7 +34,7 @@ export async function GET(request:Request){
   const query=n8nQuerySchema.safeParse(Object.fromEntries(url.searchParams));
   if(!query.success)return apiErrorResponse("VALIDATION_ERROR","Invalid query parameters.",400,requestId);
   const {page,limit,search,sortBy,sortOrder}=query.data;
-  const where:{workspaceId:string;integrationId?:string;name?:{contains:string;mode:string};active?:boolean}={workspaceId};
+  const where:{workspaceId:string;integrationId?:string;name?:{contains:string;mode:"insensitive"};active?:boolean}={workspaceId};
   if(query.data.integrationId)where.integrationId=query.data.integrationId;
   if(search)where.name={contains:search,mode:"insensitive"};
   if(query.data.active!==undefined)where.active=query.data.active;

@@ -1,10 +1,10 @@
 import Link from "next/link";
 import {requireWorkspaceContext} from "@/lib/workspace";
 import {db} from "@/lib/db";
-import {DashboardIcon} from "lucide-react";
+import {LayoutDashboard} from "lucide-react";
 
 export default async function N8nPage(){
- const {membership,workspace,workspaceRole} = await requireWorkspaceContext();
+ const {membership,workspace} = await requireWorkspaceContext();
  const integrations = await db.integration.findMany({
   where:{workspaceId:workspace.id,provider:"n8n"},
   select:{id:true,name:true,status:true,lastValidatedAt:true,lastExecutionSyncAt:true,lastErrorAt:true,lastErrorCode:true,updatedAt:true},
