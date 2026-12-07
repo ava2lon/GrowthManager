@@ -139,11 +139,10 @@ export async function POST(request:Request){
   const {encryptIntegrationCredentials} = await import("@/lib/integration-crypto");
   const encrypted=encryptIntegrationCredentials({baseUrl,apiKey:parsed.data.apiKey},workspaceId,"n8n-"+workspaceId);
   const existing=await db.integration.findUnique({where:{workspaceId_provider:{workspaceId,provider:"n8n"}},select:{id:true,status:true}});
-  let connection;
   if(existing&&existing.status!=="DISCONNECTED"){
    return apiErrorResponse("CONFLICT","An n8n integration is already configured in this workspace.",409,requestId);
   }
-  connection=await db.$transaction(async tx=>{
+  const connection = await db.$transaction(async tx=>{
    const created=existing?await tx.integration.update({where:{id:existing.id},data:{name:"n8n",status:"CONNECTED",credentialsEncrypted:encrypted,lastValidatedAt:new Date(),lastErrorAt:null,lastErrorCode:null},select:{id:true,name:true,status:true,lastValidatedAt:true,createdAt:true,updatedAt:true}}):await tx.integration.create({data:{workspaceId,provider:"n8n",name:"n8n",status:"CONNECTED",credentialsEncrypted:encrypted,lastValidatedAt:new Date()},select:{id:true,name:true,status:true,lastValidatedAt:true,createdAt:true,updatedAt:true}});
    await tx.activityLog.create({data:{workspaceId,userId,action:"integration.n8n_connected",entityType:"integration",entityId:created.id,metadata:{provider:"n8n",validation:"success"}}});
    if(idempotencyRecordId){
@@ -153,6 +152,7 @@ export async function POST(request:Request){
    }
    return created;
   });
+
   return NextResponse.json({data:connection,request_id:requestId},{status:201,headers:{"Cache-Control":"no-store","X-Request-Id":requestId}});
  }catch(e){
   if(idempotencyRecordId&&idempotencyWorkspaceId){
