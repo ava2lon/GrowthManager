@@ -6,6 +6,11 @@ import {dispatchSocialIncidentEmails} from "@/lib/social-incident-email-delivery
 import {publishFacebookTarget,publishInstagramTarget} from "@/lib/social-publishing";
 import {startInstagramReelTarget} from "@/lib/instagram-reels";
 import {startInstagramCarouselTarget} from "@/lib/instagram-carousel";
+import {publishYouTubeTarget} from "@/lib/youtube-publishing";
+import {publishTikTokTarget} from "@/lib/tiktok-publishing";
+import {publishLinkedInTarget} from "@/lib/linkedin-publishing";
+import {publishPinterestTarget} from "@/lib/pinterest-publishing";
+import {publishXTarget} from "@/lib/x-publishing";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -24,10 +29,10 @@ export async function GET(request:Request){
   if(!authorized(request))return NextResponse.json({error:"Unauthorized"},{status:401});
   const now=new Date();
   const staleBefore=new Date(now.getTime()-3*60_000);
-  // X owns a resumable upload/publish state machine and reconciles its own expired leases.
-  // Do not classify its multi-invocation media uploads as interrupted publishes here.
+  
+  // Recover stale publishing targets
   const stale=await db.socialPostTarget.findMany({
-    where:{provider:{in:["FACEBOOK","INSTAGRAM","TIKTOK","PINTEREST"]},status:"PUBLISHING",updatedAt:{lt:staleBefore},OR:[{nextCheckAt:null},{nextCheckAt:{lt:staleBefore}}],NOT:[{provider:"TIKTOK",uploadSessionEncrypted:{not:null}},{provider:"PINTEREST",providerContainerId:{not:null}}]},
+    where:{provider:{in:["FACEBOOK","INSTAGRAM","TIKTOK","PINTEREST","YOUTUBE","LINKEDIN","X"]},status:"PUBLISHING",updatedAt:{lt:staleBefore},OR:[{nextCheckAt:null},{nextCheckAt:{lt:staleBefore}}]},
     select:{id:true,workspaceId:true,contentPostId:true,provider:true},
     take:50,
   });
@@ -51,8 +56,7 @@ export async function GET(request:Request){
     }
   }
 
-  // A process can die after claiming a target but before persisting Google's session URI.
-  // No video bytes have been transferred at that point, so mark it safely retryable as a failed draft.
+  // Recover abandoned YouTube upload initializations
   const abandonedYouTubeStarts=await db.socialPostTarget.findMany({
     where:{provider:"YOUTUBE",status:"PUBLISHING",uploadSessionEncrypted:null,updatedAt:{lt:new Date(now.getTime()-5*60_000)}},
     select:{id:true,workspaceId:true,contentPostId:true},
@@ -79,31 +83,42 @@ export async function GET(request:Request){
     }
   }
 
+  // Process due scheduled posts
   const due=await db.socialPostTarget.findMany({
-    where:{provider:{in:["FACEBOOK","INSTAGRAM"]},status:"SCHEDULED",contentPost:{scheduledAt:{lte:now}}},
+    where:{provider:{in:["FACEBOOK","INSTAGRAM","X","LINKEDIN","PINTEREST"]},status:"SCHEDULED",contentPost:{scheduledAt:{lte:now}}},
     select:{id:true,workspaceId:true,provider:true},
     orderBy:{contentPost:{scheduledAt:"asc"}},
-    take:1,
+    take:10,
   });
   let published=0,failed=0,unknown=0,skipped=0;
   for(const target of due){
     try{
-      const media=target.provider==="INSTAGRAM"?await db.contentPostMedia.findMany({
-        where:{workspaceId:target.workspaceId,contentPost:{publishTargets:{some:{id:target.id}}}},
-        select:{id:true,mediaAsset:{select:{mimeType:true}}},orderBy:{position:"asc"},take:2,
-      }):[];
-      const isReel=media.some(item=>item.mediaAsset.mimeType==="video/mp4"||item.mediaAsset.mimeType==="video/quicktime");
-      const result=target.provider==="INSTAGRAM"
-        ?isReel?await startInstagramReelTarget({targetId:target.id,workspaceId:target.workspaceId,allowedStatuses:["SCHEDULED"]})
-          :media.length>1?await startInstagramCarouselTarget({targetId:target.id,workspaceId:target.workspaceId,allowedStatuses:["SCHEDULED"]})
-          :await publishInstagramTarget({targetId:target.id,workspaceId:target.workspaceId,allowedStatuses:["SCHEDULED"]})
-        :await publishFacebookTarget({targetId:target.id,workspaceId:target.workspaceId,allowedStatuses:["SCHEDULED"]});
-      if(result.status==="PUBLISHED")published++;
-      else if(result.status==="FAILED")failed++;
-      else if(result.status==="UNKNOWN")unknown++;
+      let result;
+      if (target.provider === "INSTAGRAM") {
+        const media=await db.contentPostMedia.findMany({
+          where:{workspaceId:target.workspaceId,contentPost:{publishTargets:{some:{id:target.id}}}},
+          select:{id:true,mediaAsset:{select:{mimeType:true}}},orderBy:{position:"asc"},take:2,
+        });
+        const isReel=media.some(item=>item.mediaAsset.mimeType==="video/mp4"||item.mediaAsset.mimeType==="video/quicktime");
+        result=isReel
+          ?await startInstagramReelTarget({targetId:target.id,workspaceId:target.workspaceId,allowedStatuses:["SCHEDULED"]})
+          :media.length>1
+            ?await startInstagramCarouselTarget({targetId:target.id,workspaceId:target.workspaceId,allowedStatuses:["SCHEDULED"]})
+            :await publishInstagramTarget({targetId:target.id,workspaceId:target.workspaceId,allowedStatuses:["SCHEDULED"]});
+      } else if (target.provider === "FACEBOOK") {
+        result=await publishFacebookTarget({targetId:target.id,workspaceId:target.workspaceId,allowedStatuses:["SCHEDULED"]});
+      } else if (target.provider === "X") {
+        result=await publishXTarget({targetId:target.id,workspaceId:target.workspaceId,allowedStatuses:["SCHEDULED"]});
+      } else if (target.provider === "LINKEDIN") {
+        result=await publishLinkedInTarget({targetId:target.id,workspaceId:target.workspaceId,allowedStatuses:["SCHEDULED"]});
+      } else if (target.provider === "PINTEREST") {
+        result=await publishPinterestTarget({targetId:target.id,workspaceId:target.workspaceId,allowedStatuses:["SCHEDULED"]});
+      }
+      if(result?.status==="PUBLISHED")published++;
+      else if(result?.status==="FAILED")failed++;
+      else if(result?.status==="UNKNOWN")unknown++;
       else skipped++;
     }catch{
-      // The atomic target claim prevents a second worker from publishing this target.
       failed++;
     }
   }

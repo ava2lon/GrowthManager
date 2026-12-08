@@ -1,0 +1,6 @@
+npm notice run growthmanager@0.1.0 npx
+npm notice run 'tsc' --noEmit
+src/app/api/v1/n8n/connections/[integrationId]/route.ts(130,43): error TS1005: ',' expected.
+src/app/api/v1/n8n/connections/[integrationId]/route.ts(163,3): error TS1005: 'try' expected.
+src/app/api/v1/n8n/connections/[integrationId]/route.ts(171,1): error TS1472: 'catch' or 'finally' expected.
+src/app/api/v1/n8n/connections/[integrationId]/route.ts(224,1): error TS1005: '}' expected.

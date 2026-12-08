@@ -1,7 +1,7 @@
 import {NextResponse} from "next/server";
 import {requireWorkspaceRole} from "@/lib/workspace";
 import {consumeRateLimit} from "@/lib/rate-limit";
-import {startYouTubeUploadTarget} from "@/lib/youtube-upload";
+import {publishYouTubeTarget} from "@/lib/youtube-publishing";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     return NextResponse.json({error: "A valid publishing target is required."}, {status: 400});
   }
   try {
-    const result = await startYouTubeUploadTarget({
+    const result = await publishYouTubeTarget({
       targetId: body.targetId, workspaceId: context.workspace.id, actorUserId: context.userId,
     });
     return NextResponse.json(result, {headers: {"Cache-Control": "no-store"}});

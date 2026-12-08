@@ -79,6 +79,10 @@ enum WorkspaceNotificationType {
   SOCIAL_INCIDENT
   SOCIAL_INCIDENT_RESOLVED
   SOCIAL_INCIDENT_ESCALATED
+  SOCIAL_INBOX_ITEM_ASSIGNED
+  SOCIAL_INBOX_ITEM_MENTION
+  SOCIAL_INBOX_ITEM_MESSAGE
+  SOCIAL_INBOX_ITEM_REPLY
 }
 
 enum MediaAssetStatus {
@@ -181,6 +185,81 @@ enum FormFieldType {
   RECAPTCHA
 }
 
+// ============================================
+// Email Marketing Enums (Phase 7)
+// ============================================
+
+enum EmailCampaignStatus {
+  DRAFT
+  SCHEDULED
+  SENDING
+  SENT
+  PAUSED
+  CANCELLED
+  FAILED
+}
+
+enum EmailDeliveryStatus {
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  BOUNCED
+  COMPLAINED
+  DEFERRED
+  FAILED
+  SUPPRESSED
+}
+
+enum EmailSubscriptionStatus {
+  SUBSCRIBED
+  UNSUBSCRIBED
+  PENDING_CONFIRMATION
+  SUPPRESSED
+}
+
+enum EmailAutomationStatus {
+  ACTIVE
+  PAUSED
+  DRAFT
+  ARCHIVED
+}
+
+enum EmailAutomationTriggerType {
+  CONTACT_SUBSCRIBED
+  CONTACT_ADDED_TO_LIST
+  CONTACT_TAG_ADDED
+  FORM_SUBMITTED
+  WEBSITE_VISIT
+  CAMPAIGN_OPENED
+  CAMPAIGN_CLICKED
+  DEAL_STAGE_CHANGED
+  CUSTOM_EVENT
+}
+
+enum EmailAutomationActionType {
+  SEND_EMAIL
+  DELAY
+  CONDITION
+  ADD_TAG
+  REMOVE_TAG
+  ADD_TO_LIST
+  REMOVE_FROM_LIST
+  UPDATE_CONTACT
+  WEBHOOK
+}
+
+enum EmailListType {
+  STATIC
+  DYNAMIC
+}
+
+enum EmailBounceType {
+  HARD
+  SOFT
+  TRANSIENT
+}
+
 model User {
   id           String                @id @default(cuid())
   name         String?
@@ -192,6 +271,16 @@ model User {
   memberships  WorkspaceMembership[]
   createdApiKeys WorkspaceApiKey[]
   activityLogs ActivityLog[]
+  assignedInboxItems      SocialInboxItem[]        @relation("InboxItemAssignedTo")
+  assignedByInboxItems    SocialInboxItem[]        @relation("InboxItemAssignedBy")
+  resolvedInboxItems      SocialInboxItem[]        @relation("InboxItemResolvedBy")
+  archivedInboxItems      SocialInboxItem[]        @relation("InboxItemArchivedBy")
+  inboxReplies            SocialInboxReply[]       @relation("InboxReplyCreatedBy")
+  moderationActions       SocialModerationActionLog[] @relation("ModerationActionActor")
+  inboxNotes              SocialInboxNote[]        @relation("InboxNoteCreatedBy")
+  inboxAuditLogs          SocialInboxAuditLog[]    @relation("InboxAuditLogActor")
+  assignedConversations   SocialConversation[]     @relation("ConversationAssignedTo")
+  assignedByConversations SocialConversation[]     @relation("ConversationAssignedBy")
   authoredContentPosts ContentPost[]
   sentWorkspaceInvitations WorkspaceInvitation[] @relation("WorkspaceInvitationInviter")
   assignedContentReviews ContentReviewAssignment[] @relation("ContentReviewAssignee")
@@ -222,6 +311,11 @@ model User {
   createdCrmTasks        CRMTask[]           @relation("CRMTaskCreatedBy")
   createdCrmForms        CRMForm[]           @relation("CRMFormCreatedBy")
   syncedN8nWorkflows     N8nWorkflow[]
+  createdEmailLists      EmailList[]         @relation("EmailListCreatedBy")
+  createdEmailSegments   EmailSegment[]      @relation("EmailSegmentCreatedBy")
+  createdEmailCampaigns  EmailCampaign[]     @relation("EmailCampaignCreatedBy")
+  createdEmailTemplates  EmailTemplate[]     @relation("EmailTemplateCreatedBy")
+  createdEmailAutomations EmailAutomation[]  @relation("EmailAutomationCreatedBy")
 }
 
 model Workspace {
@@ -274,6 +368,24 @@ model Workspace {
   crmTasks           CRMTask[]
   crmForms           CRMForm[]
   crmFormSubmissions CRMFormSubmission[]
+  emailLists             EmailList[]
+  emailListMemberships   EmailListMembership[]
+  emailSegments          EmailSegment[]
+  emailSubscriptions     EmailSubscription[]
+  emailCampaigns         EmailCampaign[]
+  emailDeliveries        EmailDelivery[]
+  emailTemplates         EmailTemplate[]
+  emailAutomations       EmailAutomation[]
+  emailAutomationExecutions EmailAutomationExecution[]
+  emailWebhookEvents     EmailWebhookEvent[]
+  emailUnsubscribeTokens EmailUnsubscribeToken[]
+  socialInboxItems        SocialInboxItem[]
+  socialConversations     SocialConversation[]
+  socialInboxReplies      SocialInboxReply[]
+  socialModerationActions SocialModerationActionLog[]
+  socialInboxNotes        SocialInboxNote[]
+  socialInboxAuditLogs    SocialInboxAuditLog[]
+  socialWebhookEvents     SocialWebhookEvent[]
 }
 
 model WorkspaceApiKey {
@@ -362,6 +474,8 @@ model Brand {
   aiGenerations AIGeneration[]
   industry       String?
   targetAudience String? @db.Text
+  socialInboxItems    SocialInboxItem[]
+  socialConversations SocialConversation[]
   @@unique([workspaceId, id])
   @@index([workspaceId, status])
 }
@@ -393,6 +507,10 @@ model SocialAccount {
   youTubeAnalyticsSnapshots YouTubeAnalyticsSnapshot[]
   xAnalyticsSnapshots XAnalyticsSnapshot[]
   incidents WorkspaceIncident[]
+  inboxItems            SocialInboxItem[]
+  conversations         SocialConversation[]
+  moderationActions     SocialModerationActionLog[]
+  webhookEvents         SocialWebhookEvent[]
   @@unique([workspaceId, provider, providerUserId])
   @@unique([workspaceId, id])
   @@index([workspaceId, brandId, provider])
@@ -659,6 +777,7 @@ model Integration {
   resendWebhookEvents ResendWebhookEvent[]
   n8nExecutionSnapshots N8nExecutionSnapshot[]
   n8nWorkflows N8nWorkflow[]
+  emailWebhookEvents EmailWebhookEvent[]
   @@unique([workspaceId, provider])
   @@unique([workspaceId, id])
   @@index([workspaceId, status, updatedAt])
@@ -843,6 +962,301 @@ model ResendWebhookEvent {
   @@index([workspaceId, receivedAt])
 }
 
+
+// ============================================
+// Email Marketing Models (Phase 7)
+// ============================================
+
+model EmailList {
+  id            String       @id @default(cuid())
+  workspaceId   String
+  name          String
+  description   String?
+  type          EmailListType @default(STATIC)
+  isActive      Boolean      @default(true)
+  contactCount  Int          @default(0)
+  filterJson    Json?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  createdById   String?
+  workspace     Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy     User?        @relation("EmailListCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  memberships   EmailListMembership[]
+  segments      EmailSegment[]
+  campaigns     EmailCampaign[]
+  subscriptions         EmailSubscription[]
+  unsubscribeTokens   EmailUnsubscribeToken[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, name])
+  @@index([workspaceId, type])
+  @@index([workspaceId, isActive])
+}
+
+model EmailListMembership {
+  id        String    @id @default(cuid())
+  workspaceId String
+  listId    String
+  contactId String
+  addedAt   DateTime  @default(now())
+  addedById String?
+  list      EmailList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  contact   Contact   @relation("ContactEmailListMemberships", fields: [contactId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, listId, contactId])
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, listId])
+}
+
+model EmailSegment {
+  id          String    @id @default(cuid())
+  workspaceId String
+  listId      String
+  name        String
+  description String?
+  filterJson  Json      // JSON logic for dynamic segments
+  isActive    Boolean   @default(true)
+  contactCount Int      @default(0)
+  lastRefreshedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  createdById String?
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  list        EmailList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  createdBy   User?     @relation("EmailSegmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  @@unique([listId, name])
+  @@index([workspaceId, isActive])
+  @@index([workspaceId, listId])
+}
+
+model EmailSubscription {
+  id              String                @id @default(cuid())
+  workspaceId     String
+  contactId       String
+  listId          String?
+  status          EmailSubscriptionStatus @default(PENDING_CONFIRMATION)
+  source          String?               // e.g., "form", "api", "import", "manual"
+  sourceId        String?               // form ID, campaign ID, etc.
+  confirmedAt     DateTime?
+  unsubscribedAt  DateTime?
+  unsubscribeToken String?              @unique
+  unsubscribeTokenExpiresAt DateTime?
+  doubleOptIn     Boolean               @default(false)
+  preferences     Json?                 // topic preferences
+  metadata        Json?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  workspace       Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact         Contact               @relation("ContactEmailSubscriptions", fields: [contactId], references: [id], onDelete: Cascade)
+  list            EmailList?            @relation(fields: [listId], references: [id], onDelete: Cascade)
+  deliveries          EmailDelivery[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, contactId, listId])
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, listId])
+  @@index([workspaceId, status])
+  @@index([unsubscribeToken])
+}
+
+model EmailCampaign {
+  id                String                @id @default(cuid())
+  workspaceId       String
+  listId            String?
+  name              String
+  subject           String
+  preheaderText     String?
+  fromName          String
+  fromEmail         String
+  replyToEmail      String?
+  htmlContent       String                @db.Text
+  textContent       String?               @db.Text
+  templateId        String?
+  status            EmailCampaignStatus   @default(DRAFT)
+  scheduledAt       DateTime?
+  sentAt            DateTime?
+  completedAt       DateTime?
+  totalRecipients   Int                   @default(0)
+  sentCount         Int                   @default(0)
+  deliveredCount    Int                   @default(0)
+  bouncedCount      Int                   @default(0)
+  complainedCount   Int                   @default(0)
+  openedCount       Int                   @default(0)
+  clickedCount      Int                   @default(0)
+  unsubscribedCount Int                   @default(0)
+  errorMessage      String?
+  metadata          Json?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  createdById       String?
+  workspace         Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  list              EmailList?            @relation(fields: [listId], references: [id], onDelete: SetNull)
+  createdBy         User?                 @relation("EmailCampaignCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  deliveries        EmailDelivery[]
+  automations       EmailAutomation[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status])
+  @@index([workspaceId, listId])
+  @@index([workspaceId, scheduledAt])
+  @@index([workspaceId, createdAt])
+}
+
+model EmailDelivery {
+  id              String               @id @default(cuid())
+  workspaceId     String
+  campaignId      String
+  contactId       String
+  subscriptionId  String?
+  status          EmailDeliveryStatus  @default(QUEUED)
+  providerMessageId String?
+  sentAt          DateTime?
+  deliveredAt     DateTime?
+  bouncedAt       DateTime?
+  bounceType      EmailBounceType?
+  bounceReason    String?
+  complainedAt    DateTime?
+  openedAt        DateTime?
+  clickedAt       DateTime?
+  unsubscribedAt  DateTime?
+  retryCount      Int                  @default(0)
+  nextRetryAt     DateTime?
+  lastErrorCode   String?
+  lastErrorMessage String?
+  idempotencyKey  String               @unique
+  metadata        Json?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  workspace       Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  campaign        EmailCampaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contact         Contact              @relation("ContactEmailDeliveries", fields: [contactId], references: [id], onDelete: Cascade)
+  subscription    EmailSubscription?   @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, campaignId, contactId])
+  @@index([workspaceId, campaignId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, nextRetryAt])
+  @@index([idempotencyKey])
+}
+
+model EmailTemplate {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  description String?
+  subject     String?
+  htmlContent String    @db.Text
+  textContent String?   @db.Text
+  variables   Json?     // available personalization variables
+  isSystem    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  createdById String?
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy   User?     @relation("EmailTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, name])
+  @@index([workspaceId, isSystem])
+}
+
+model EmailAutomation {
+  id                String                    @id @default(cuid())
+  workspaceId       String
+  campaignId        String?
+  name              String
+  description       String?
+  triggerType       EmailAutomationTriggerType
+  triggerConfig     Json                      // trigger-specific configuration
+  status            EmailAutomationStatus     @default(DRAFT)
+  actionsJson       Json                      // array of action objects
+  entryCriteriaJson Json?                     // optional entry criteria
+  exitCriteriaJson  Json?                     // optional exit criteria
+  frequencyCap      Int?                      // max sends per contact per period
+  frequencyPeriod   String?                   // "day", "week", "month"
+  maxExecutions     Int?                      // optional max executions
+  executionCount    Int                       @default(0)
+  lastExecutedAt    DateTime?
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+  createdById       String?
+  workspace         Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  campaign          EmailCampaign?            @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  createdBy         User?                     @relation("EmailAutomationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  executions        EmailAutomationExecution[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status])
+  @@index([workspaceId, triggerType])
+}
+
+model EmailAutomationExecution {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  automationId    String
+  contactId       String
+  status          String    @default("PENDING") // PENDING, RUNNING, COMPLETED, FAILED, CANCELLED
+  currentStep     Int       @default(0)
+  startedAt       DateTime  @default(now())
+  completedAt     DateTime?
+  errorMessage    String?
+  contextJson     Json?     // execution context/state
+  automation      EmailAutomation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  contact         Contact   @relation("ContactAutomationExecutions", fields: [contactId], references: [id], onDelete: Cascade)
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, automationId])
+  @@index([workspaceId, contactId])
+  @@index([workspaceId, status])
+}
+
+model EmailWebhookEvent {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  integrationId   String
+  providerEventId String
+  eventType       String   // delivered, bounced, complained, opened, clicked, unsubscribed
+  email           String
+  messageId       String?
+  timestamp       DateTime
+  rawPayload      Json
+  processedAt     DateTime?
+  processingError String?
+  createdAt       DateTime @default(now())
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  integration     Integration @relation(fields: [workspaceId, integrationId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([integrationId, providerEventId])
+  @@index([workspaceId, eventType])
+  @@index([workspaceId, email])
+  @@index([workspaceId, createdAt])
+}
+
+model EmailUnsubscribeToken {
+  id          String   @id @default(cuid())
+  workspaceId String
+  contactId   String
+  listId      String?
+  token       String   @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact     Contact   @relation("ContactUnsubscribeTokens", fields: [contactId], references: [id], onDelete: Cascade)
+  list        EmailList? @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, contactId])
+
+  @@index([token])
+  @@index([expiresAt])
+}
 model AutomationAlertDeliveryAttempt {
   id                String   @id @default(cuid())
   workspaceId       String
@@ -1498,6 +1912,11 @@ model Contact {
   crmNotes       CRMNote[] @relation("ContactCRMNotes")
   tasks          CRMTask[] @relation("ContactCRMTasks")
   formSubmissions CRMFormSubmission[] @relation("ContactFormSubmissions")
+  emailListMemberships   EmailListMembership[]   @relation("ContactEmailListMemberships")
+  emailSubscriptions     EmailSubscription[]     @relation("ContactEmailSubscriptions")
+  emailDeliveries        EmailDelivery[]         @relation("ContactEmailDeliveries")
+  automationExecutions   EmailAutomationExecution[] @relation("ContactAutomationExecutions")
+  unsubscribeTokens      EmailUnsubscribeToken[] @relation("ContactUnsubscribeTokens")
 
   @@unique([workspaceId, id])
   @@index([workspaceId, type])
@@ -1946,3 +2365,316 @@ model SocialIncidentSyncState {
   updatedAt  DateTime @updatedAt
   @@index([leaseUntil])
 }
+
+// ============================================
+// Social Inbox Enums (Phase 8)
+// ============================================
+
+enum SocialInboxItemType {
+  COMMENT
+  MENTION
+  MESSAGE
+  REACTION
+  REVIEW
+  STORY_REPLY
+  LIVE_CHAT
+}
+
+enum SocialInboxItemStatus {
+  UNREAD
+  READ
+  OPEN
+  RESOLVED
+  ARCHIVED
+}
+
+enum SocialInboxItemDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum SocialConversationStatus {
+  OPEN
+  PENDING
+  RESOLVED
+  ARCHIVED
+}
+
+enum SocialInboxAssignmentType {
+  USER
+  TEAM
+  UNASSIGNED
+}
+
+enum SocialModerationAction {
+  REPLY
+  HIDE
+  DELETE
+  BLOCK_USER
+  REPORT
+  MARK_SPAM
+  LIKE
+  UNLIKE
+  PIN
+  UNPIN
+}
+
+
+// ============================================
+// Social Inbox Models (Phase 8)
+// ============================================
+
+model SocialInboxItem {
+  id                   String                    @id @default(cuid())
+  workspaceId          String
+  brandId              String?
+  socialAccountId      String
+  provider             SocialProvider
+  type                 SocialInboxItemType
+  status               SocialInboxItemStatus     @default(UNREAD)
+  direction            SocialInboxItemDirection  @default(INBOUND)
+
+  // Provider identifiers
+  providerItemId       String                    // Original ID from provider (comment_id, message_id, etc.)
+  providerConversationId String?                 // Conversation/thread ID from provider
+  providerParentItemId String?                   // Parent item ID (for replies)
+  providerPostId       String?                   // Associated post/content ID
+  providerAuthorId     String?                   // Author/user ID from provider
+  providerAuthorName   String?                   // Author display name
+  providerAuthorHandle String?                   // Author handle/username
+  providerAuthorImage  String?                   // Author profile image URL
+
+  // Content
+  content              String                    @db.Text
+  contentPreview       String?                   // Truncated preview for lists
+  mediaUrls            String[]                  @default([])
+  metadata             Json?                     // Provider-specific payload
+
+  // Assignment & Ownership
+  assignedToUserId     String?
+  assignedToTeamId     String?
+  assignmentType       SocialInboxAssignmentType @default(UNASSIGNED)
+  assignedAt           DateTime?
+  assignedByUserId     String?
+
+  // Status Management
+  readAt               DateTime?
+  openedAt             DateTime?
+  resolvedAt           DateTime?
+  resolvedByUserId     String?
+  archivedAt           DateTime?
+  archivedByUserId     String?
+
+  // Timestamps
+  providerCreatedAt    DateTime                  // When the item was created on the provider
+  providerUpdatedAt    DateTime?                 // When the item was last updated on the provider
+  ingestedAt           DateTime                  @default(now())
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
+
+  // Relations
+  workspace            Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  brand                Brand?                    @relation(fields: [workspaceId, brandId], references: [workspaceId, id], onDelete: SetNull)
+  socialAccount        SocialAccount             @relation(fields: [workspaceId, socialAccountId], references: [workspaceId, id], onDelete: Cascade)
+  assignedToUser       User?                     @relation("InboxItemAssignedTo", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  assignedByUser       User?                     @relation("InboxItemAssignedBy", fields: [assignedByUserId], references: [id], onDelete: SetNull)
+  resolvedByUser       User?                     @relation("InboxItemResolvedBy", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  archivedByUser       User?                     @relation("InboxItemArchivedBy", fields: [archivedByUserId], references: [id], onDelete: SetNull)
+  conversation         SocialConversation?       @relation(fields: [workspaceId, providerConversationId], references: [workspaceId, providerConversationId], onDelete: SetNull, map: "SocialInboxItem_conversation")
+  replies              SocialInboxReply[]
+  moderationActions    SocialModerationActionLog[]
+  notes                SocialInboxNote[]
+  auditLogs            SocialInboxAuditLog[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, socialAccountId, providerItemId], map: "SocialInboxItem_ws_acct_item_key")
+  @@index([workspaceId, status, providerCreatedAt])
+  @@index([workspaceId, socialAccountId, status, providerCreatedAt])
+  @@index([workspaceId, brandId, status, providerCreatedAt])
+  @@index([workspaceId, assignedToUserId, status])
+  @@index([workspaceId, providerConversationId, providerCreatedAt])
+  @@index([workspaceId, type, status])
+  @@index([providerItemId])
+}
+
+model SocialConversation {
+  id                     String                  @id @default(cuid())
+  workspaceId            String
+  brandId                String?
+  socialAccountId        String
+  provider               SocialProvider
+  providerConversationId String                  // Unique conversation/thread ID from provider
+  status                 SocialConversationStatus @default(OPEN)
+  subject                String?                 // Conversation subject/title
+  participantCount       Int                     @default(0)
+  lastMessageAt          DateTime?
+  lastMessagePreview     String?
+  unreadCount            Int                     @default(0)
+  assignedToUserId       String?
+  assignedToTeamId       String?
+  assignmentType         SocialInboxAssignmentType @default(UNASSIGNED)
+  assignedAt             DateTime?
+  assignedByUserId       String?
+  metadata               Json?                   // Provider-specific conversation metadata
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+
+  // Relations
+  workspace              Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  brand                  Brand?                  @relation(fields: [workspaceId, brandId], references: [workspaceId, id], onDelete: SetNull)
+  socialAccount          SocialAccount           @relation(fields: [workspaceId, socialAccountId], references: [workspaceId, id], onDelete: Cascade)
+  assignedToUser         User?                   @relation("ConversationAssignedTo", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  assignedByUser         User?                   @relation("ConversationAssignedBy", fields: [assignedByUserId], references: [id], onDelete: SetNull)
+  items                  SocialInboxItem[]
+  notes                  SocialInboxNote[]
+  auditLogs              SocialInboxAuditLog[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, socialAccountId, providerConversationId], map: "SocialConversation_ws_acct_conv_key")
+  @@unique([workspaceId, providerConversationId], map: "SocialConversation_ws_conv_key")
+  @@index([workspaceId, status, lastMessageAt])
+  @@index([workspaceId, socialAccountId, status])
+  @@index([workspaceId, brandId, status])
+  @@index([workspaceId, assignedToUserId, status])
+  @@index([providerConversationId])
+}
+
+model SocialInboxReply {
+  id                   String               @id @default(cuid())
+  workspaceId          String
+  inboxItemId          String
+  content              String               @db.Text
+  mediaAssetIds        String[]             @default([])
+  providerReplyId      String?              // ID returned by provider after publishing
+  status               String               @default("DRAFT") // DRAFT, PUBLISHING, PUBLISHED, FAILED
+  errorCode            String?
+  errorDetails         Json?
+  createdByUserId      String
+  publishedAt          DateTime?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  // Relations
+  workspace            Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  inboxItem            SocialInboxItem      @relation(fields: [inboxItemId], references: [id], onDelete: Cascade)
+  createdByUser        User                 @relation("InboxReplyCreatedBy", fields: [createdByUserId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, inboxItemId, createdAt])
+  @@index([workspaceId, createdByUserId, createdAt])
+  @@index([providerReplyId])
+}
+
+model SocialModerationActionLog {
+  id                   String                   @id @default(cuid())
+  workspaceId          String
+  inboxItemId          String
+  socialAccountId      String
+  action               SocialModerationAction
+  targetType           String                   // "comment", "message", "user", "post"
+  targetId             String                   // Provider ID of target
+  providerActionId     String?                  // ID returned by provider
+  status               String                   @default("PENDING") // PENDING, COMPLETED, FAILED
+  errorCode            String?
+  errorDetails         Json?
+  requestPayload       Json?                    // What was sent to provider
+  responsePayload      Json?                    // What provider returned
+  actorUserId          String
+  performedAt          DateTime                 @default(now())
+  createdAt            DateTime                 @default(now())
+
+  // Relations
+  workspace            Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  inboxItem            SocialInboxItem          @relation(fields: [inboxItemId], references: [id], onDelete: Cascade)
+  socialAccount        SocialAccount            @relation(fields: [workspaceId, socialAccountId], references: [workspaceId, id], onDelete: Cascade)
+  actorUser            User                     @relation("ModerationActionActor", fields: [actorUserId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, inboxItemId, performedAt])
+  @@index([workspaceId, socialAccountId, performedAt])
+  @@index([workspaceId, actorUserId, performedAt])
+  @@index([action, status, performedAt])
+}
+
+model SocialInboxNote {
+  id                   String           @id @default(cuid())
+  workspaceId          String
+  inboxItemId          String?
+  conversationId       String?
+  content              String           @db.Text
+  createdByUserId      String
+  isInternal           Boolean          @default(true)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  // Relations
+  workspace            Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  inboxItem            SocialInboxItem? @relation(fields: [inboxItemId], references: [id], onDelete: Cascade)
+  conversation         SocialConversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  createdByUser        User             @relation("InboxNoteCreatedBy", fields: [createdByUserId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, inboxItemId, createdAt])
+  @@index([workspaceId, conversationId, createdAt])
+  @@index([workspaceId, createdByUserId, createdAt])
+}
+
+model SocialInboxAuditLog {
+  id                   String           @id @default(cuid())
+  workspaceId          String
+  inboxItemId          String?
+  conversationId       String?
+  action               String           // "STATUS_CHANGED", "ASSIGNED", "NOTE_ADDED", "REPLY_SENT", "MODERATION_ACTION", "READ", "ARCHIVED"
+  previousValue        Json?
+  newValue             Json?
+  actorUserId          String
+  metadata             Json?
+  createdAt            DateTime         @default(now())
+
+  // Relations
+  workspace            Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  inboxItem            SocialInboxItem? @relation(fields: [inboxItemId], references: [id], onDelete: Cascade)
+  conversation         SocialConversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  actorUser            User             @relation("InboxAuditLogActor", fields: [actorUserId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, inboxItemId, createdAt])
+  @@index([workspaceId, conversationId, createdAt])
+  @@index([workspaceId, actorUserId, createdAt])
+  @@index([action, createdAt])
+}
+
+// ============================================
+// Webhook Event Processing Models (Phase 8)
+// ============================================
+
+model SocialWebhookEvent {
+  id                   String           @id @default(cuid())
+  workspaceId          String
+  socialAccountId      String
+  provider             SocialProvider
+  eventType            String           // e.g., "comment.created", "message.received", "mention.created"
+  providerEventId      String           // Unique event ID from provider
+  providerDeliveryId   String?          // Webhook delivery ID for deduplication
+  payload              Json             // Full webhook payload
+  processed            Boolean          @default(false)
+  processedAt          DateTime?
+  processingError      String?
+  processingAttempts   Int              @default(0)
+  lastAttemptAt        DateTime?
+  receivedAt           DateTime         @default(now())
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  // Relations
+  workspace            Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  socialAccount        SocialAccount    @relation(fields: [workspaceId, socialAccountId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, socialAccountId, providerEventId], map: "SocialWebhookEvent_ws_acct_event_key")
+  @@index([workspaceId, processed, receivedAt])
+  @@index([workspaceId, socialAccountId, eventType])
+  @@index([providerEventId])
+  @@index([providerDeliveryId])
+}
+
