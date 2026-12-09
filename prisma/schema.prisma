@@ -271,6 +271,8 @@ model User {
   memberships  WorkspaceMembership[]
   createdApiKeys WorkspaceApiKey[]
   activityLogs ActivityLog[]
+  savedReports      SavedReport[]      @relation("SavedReportCreatedBy")
+  reportExports     ReportExport[]     @relation("ReportExportRequestedBy")
   assignedInboxItems      SocialInboxItem[]        @relation("InboxItemAssignedTo")
   assignedByInboxItems    SocialInboxItem[]        @relation("InboxItemAssignedBy")
   resolvedInboxItems      SocialInboxItem[]        @relation("InboxItemResolvedBy")
@@ -386,6 +388,16 @@ model Workspace {
   socialInboxNotes        SocialInboxNote[]
   socialInboxAuditLogs    SocialInboxAuditLog[]
   socialWebhookEvents     SocialWebhookEvent[]
+  analyticsEvents         AnalyticsEvent[]
+  attributionTouchpoints  AttributionTouchpoint[]
+  attributionResults      AttributionResult[]
+  revenueEvents           RevenueEvent[]
+  currencyExchangeRates   CurrencyExchangeRate[]
+  savedReports            SavedReport[]
+  reportExports           ReportExport[]
+  aggregationJobs         AggregationJob[]
+  analyticsConfiguration  AnalyticsConfiguration?
+  analyticsConsentLogs    AnalyticsConsentLog[]
 }
 
 model WorkspaceApiKey {
@@ -1679,6 +1691,7 @@ model Website {
   sessions        WebsiteSession[]
   events          WebsiteEvent[]
   identities      WebsiteIdentity[]
+  analyticsConsentLogs AnalyticsConsentLog[]
   @@unique([workspaceId, id])
   @@unique([workspaceId, domain])
   @@index([workspaceId, status, createdAt])
@@ -1917,6 +1930,10 @@ model Contact {
   emailDeliveries        EmailDelivery[]         @relation("ContactEmailDeliveries")
   automationExecutions   EmailAutomationExecution[] @relation("ContactAutomationExecutions")
   unsubscribeTokens      EmailUnsubscribeToken[] @relation("ContactUnsubscribeTokens")
+  analyticsEvents        AnalyticsEvent[]        @relation("ContactAnalyticsEvents")
+  attributionTouchpoints AttributionTouchpoint[] @relation("ContactAttributionTouchpoints")
+  attributionResults     AttributionResult[]     @relation("ContactAttributionResults")
+  revenueEvents          RevenueEvent[]          @relation("ContactRevenueEvents")
 
   @@unique([workspaceId, id])
   @@index([workspaceId, type])
@@ -2134,6 +2151,8 @@ model Deal {
   contacts        DealContact[] @relation("DealContacts")
   crmNotes        CRMNote[] @relation("DealCRMNotes")
   crmTasks        CRMTask[] @relation("DealCRMTasks")
+  attributionResults AttributionResult[] @relation("DealAttributionResults")
+  revenueEvents      RevenueEvent[]      @relation("DealRevenueEvents")
 
   @@unique([workspaceId, id])
   @@index([workspaceId, pipelineId])
@@ -2677,4 +2696,508 @@ model SocialWebhookEvent {
   @@index([providerEventId])
   @@index([providerDeliveryId])
 }
+
+
+// ============================================
+// Analytics & Revenue Attribution Models (Phase 9)
+// ============================================
+
+enum AnalyticsEventType {
+  // Website events
+  PAGE_VIEW
+  SESSION_START
+  SESSION_END
+  FORM_SUBMIT
+  BUTTON_CLICK
+  SIGNUP
+  
+  // CRM events
+  LEAD_CREATED
+  LEAD_QUALIFIED
+  LEAD_CONVERTED
+  CONTACT_CREATED
+  DEAL_CREATED
+  DEAL_STAGE_CHANGED
+  DEAL_WON
+  DEAL_LOST
+  
+  // Email events
+  EMAIL_SENT
+  EMAIL_DELIVERED
+  EMAIL_OPENED
+  EMAIL_CLICKED
+  EMAIL_BOUNCED
+  EMAIL_COMPLAINED
+  EMAIL_UNSUBSCRIBED
+  
+  // Social events
+  SOCIAL_IMPRESSION
+  SOCIAL_ENGAGEMENT
+  SOCIAL_CLICK
+  SOCIAL_SHARE
+  SOCIAL_COMMENT
+  SOCIAL_FOLLOW
+  
+  // Campaign events
+  CAMPAIGN_STARTED
+  CAMPAIGN_ENDED
+  CAMPAIGN_INTERACTION
+  
+  // Conversion & Revenue
+  CONVERSION
+  REVENUE
+  PIPELINE_VALUE
+  
+  // Custom
+  CUSTOM
+}
+
+enum AnalyticsEventSource {
+  WEBSITE_TRACKING
+  CRM
+  EMAIL_MARKETING
+  SOCIAL_PUBLISHING
+  SOCIAL_INBOX
+  CAMPAIGNS
+  AUTOMATION
+  IMPORT
+  API
+}
+
+enum AttributionModel {
+  FIRST_TOUCH
+  LAST_TOUCH
+  LINEAR
+  POSITION_BASED
+  TIME_DECAY
+}
+
+enum AttributionWindowType {
+  DAYS
+  HOURS
+}
+
+enum RevenueEventType {
+  DEAL_WON
+  SUBSCRIPTION_REVENUE
+  ONE_TIME_REVENUE
+  RECURRING_REVENUE
+  REFUND
+  CHARGEBACK
+}
+
+enum ReportFormat {
+  CSV
+  JSON
+}
+
+enum ReportStatus {
+  PENDING
+  GENERATING
+  COMPLETED
+  FAILED
+  EXPIRED
+}
+
+enum AggregationJobType {
+  HOURLY_ROLLUP
+  DAILY_ROLLUP
+  ATTRIBUTION_COMPUTE
+  REVENUE_ATTRIBUTION
+  REPORT_GENERATION
+}
+
+enum AggregationJobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+enum MetricType {
+  OBSERVED
+  IMPORTED
+  ESTIMATED
+  DERIVED
+}
+
+model AnalyticsEvent {
+  id                String              @id @default(cuid())
+  workspaceId       String
+  eventType         AnalyticsEventType
+  source            AnalyticsEventSource
+  sourceEventId     String?             // Original event ID from source system
+  sourceEntityType  String?             // e.g., "WebsiteEvent", "Deal", "EmailDelivery"
+  sourceEntityId    String?             // ID of the source entity
+  
+  // Identification
+  anonymousId       String?             // Website visitor anonymous ID
+  sessionId         String?             // Website session ID
+  contactId         String?             // Linked CRM contact (when identified)
+  visitorId         String?             // WebsiteVisitor ID
+  
+  // Attribution data
+  utmSource         String?   @db.VarChar(200)
+  utmMedium         String?   @db.VarChar(200)
+  utmCampaign       String?   @db.VarChar(200)
+  utmTerm           String?   @db.VarChar(200)
+  utmContent        String?   @db.VarChar(200)
+  referrerUrl       String?   @db.VarChar(2048)
+  landingPageUrl    String?   @db.VarChar(2048)
+  channel           String?   @db.VarChar(100)  // e.g., "organic", "paid", "email", "social", "direct", "referral"
+  medium            String?   @db.VarChar(100)
+  
+  // Event details
+  eventName         String    @db.VarChar(100)
+  pageUrl           String?   @db.VarChar(2048)
+  pagePath          String?   @db.VarChar(1024)
+  pageTitle         String?   @db.VarChar(300)
+  metadata          Json?
+  
+  // Revenue & conversion
+  revenueAmount     Decimal?  @db.Decimal(12, 2)
+  revenueCurrency   String?   @db.VarChar(3)  // ISO 4217
+  conversionValue   Decimal?  @db.Decimal(12, 2)
+  conversionCurrency String?  @db.VarChar(3)
+  
+  // Consent & privacy
+  consentGiven      Boolean   @default(false)
+  trackingAllowed   Boolean   @default(true)
+  
+  // Timestamps (all UTC)
+  occurredAt        DateTime  @default(now())  // When the event actually happened
+  ingestedAt        DateTime  @default(now())  // When we received it
+  createdAt         DateTime  @default(now())
+  
+  // Relations
+  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact           Contact?  @relation("ContactAnalyticsEvents", fields: [contactId], references: [id], onDelete: SetNull)
+  attributionTouchpoints AttributionTouchpoint[] @relation("AnalyticsEventTouchpoints")
+  attributionResults     AttributionResult[]     @relation("ConversionAnalyticsEvent")
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, occurredAt])
+  @@index([workspaceId, eventType, occurredAt])
+  @@index([workspaceId, source, occurredAt])
+  @@index([workspaceId, anonymousId, occurredAt])
+  @@index([workspaceId, sessionId, occurredAt])
+  @@index([workspaceId, contactId, occurredAt])
+  @@index([workspaceId, utmCampaign, occurredAt])
+  @@index([workspaceId, channel, medium, occurredAt])
+  @@index([sourceEventId])
+  @@index([workspaceId, ingestedAt])
+}
+
+model AttributionTouchpoint {
+  id                String              @id @default(cuid())
+  workspaceId       String
+  analyticsEventId  String              // References the touchpoint event
+  visitorId         String?             // WebsiteVisitor ID
+  contactId         String?             // Contact ID (when identified)
+  sessionId         String?             // Session ID
+  
+  // Touchpoint details
+  channel           String?   @db.VarChar(100)
+  medium            String?   @db.VarChar(100)
+  campaign          String?   @db.VarChar(200)
+  content           String?   @db.VarChar(200)
+  term              String?   @db.VarChar(200)
+  referrerUrl       String?   @db.VarChar(2048)
+  landingPageUrl    String?   @db.VarChar(2048)
+  
+  // Position in journey
+  touchpointIndex   Int       @default(0)  // 0 = first, incrementing
+  totalTouchpoints  Int       @default(0)  // Total in journey (updated when journey completes)
+  
+  // Timing
+  occurredAt        DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  
+  // Relations
+  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  analyticsEvent    AnalyticsEvent @relation("AnalyticsEventTouchpoints", fields: [analyticsEventId], references: [id], onDelete: Cascade)
+  contact           Contact?  @relation("ContactAttributionTouchpoints", fields: [contactId], references: [id], onDelete: SetNull)
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, contactId, occurredAt])
+  @@index([workspaceId, visitorId, occurredAt])
+  @@index([workspaceId, channel, medium, occurredAt])
+}
+
+model AttributionResult {
+  id                    String              @id @default(cuid())
+  workspaceId           String
+  model                 AttributionModel
+  attributionWindowDays Int                 @default(90)
+  attributionWindowType AttributionWindowType @default(DAYS)
+  
+  // Conversion event
+  conversionEventId     String              // AnalyticsEvent ID of the conversion
+  conversionType        String              // e.g., "DEAL_WON", "LEAD_CONVERTED", "SIGNUP"
+  conversionValue       Decimal?            @db.Decimal(12, 2)
+  conversionCurrency    String?             @db.VarChar(3)
+  contactId             String?             // Contact who converted
+  dealId                String?             // Deal if applicable
+  
+  // Attributed touchpoints (JSON array of touchpoint IDs with weights)
+  attributedTouchpoints Json                // [{touchpointId, weight, channel, medium, campaign, ...}]
+  
+  // Aggregated attribution by channel/medium/campaign
+  channelAttribution    Json?               // {channel: {revenue, conversions, weight}}
+  mediumAttribution     Json?               // {medium: {revenue, conversions, weight}}
+  campaignAttribution   Json?               // {campaignId: {revenue, conversions, weight}}
+  
+  // Metadata
+  computedAt            DateTime            @default(now())
+  computationVersion    String              @default("1.0")  // For tracking algorithm changes
+  metadata              Json?
+  
+  // Relations
+  workspace             Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversionEvent       AnalyticsEvent      @relation("ConversionAnalyticsEvent", fields: [conversionEventId], references: [id], onDelete: Cascade)
+  contact               Contact?            @relation("ContactAttributionResults", fields: [contactId], references: [id], onDelete: SetNull)
+  deal                  Deal?               @relation("DealAttributionResults", fields: [dealId], references: [id], onDelete: SetNull)
+  revenueEvents         RevenueEvent[]      @relation("RevenueEventAttribution")
+  
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, conversionEventId, model], map: "AttributionResult_conversion_model_key")
+  @@index([workspaceId, model, computedAt])
+  @@index([workspaceId, contactId, computedAt])
+  @@index([workspaceId, dealId, computedAt])
+}
+
+model RevenueEvent {
+  id                  String              @id @default(cuid())
+  workspaceId         String
+  eventType           RevenueEventType
+  sourceEntityType    String              // "Deal", "Subscription", "Invoice", "Custom"
+  sourceEntityId      String              // ID of the source entity
+  
+  // Amounts
+  amount              Decimal             @db.Decimal(12, 2)
+  currency            String              @db.VarChar(3)  // ISO 4217
+  amountUsd           Decimal?            @db.Decimal(12, 2)  // Normalized to USD
+  exchangeRate        Decimal?            @db.Decimal(10, 6)  // Rate used for USD conversion
+  exchangeRateAt      DateTime?           // When the rate was recorded
+  
+  // Attribution
+  attributedAmount    Decimal?            @db.Decimal(12, 2)
+  attributedAmountUsd Decimal?            @db.Decimal(12, 2)
+  attributionResultId String?             // Link to attribution result
+  
+  // Related entities
+  contactId           String?
+  dealId              String?
+  
+  // Status
+  status              String              @default("VERIFIED")  // VERIFIED, PENDING, DISPUTED, REFUNDED
+  verifiedAt          DateTime?
+  
+  // Metadata
+  metadata            Json?
+  occurredAt          DateTime            @default(now())  // When revenue was recognized
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  
+  // Relations
+  workspace           Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact             Contact?            @relation("ContactRevenueEvents", fields: [contactId], references: [id], onDelete: SetNull)
+  deal                Deal?               @relation("DealRevenueEvents", fields: [dealId], references: [id], onDelete: SetNull)
+  attributionResult   AttributionResult?  @relation("RevenueEventAttribution", fields: [attributionResultId], references: [id], onDelete: SetNull)
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, occurredAt])
+  @@index([workspaceId, eventType, occurredAt])
+  @@index([workspaceId, contactId, occurredAt])
+  @@index([workspaceId, dealId, occurredAt])
+  @@index([workspaceId, status, occurredAt])
+  @@index([workspaceId, currency, occurredAt])
+}
+
+model CurrencyExchangeRate {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  fromCurrency    String   @db.VarChar(3)  // ISO 4217
+  toCurrency      String   @db.VarChar(3)  // ISO 4217 (typically USD)
+  rate            Decimal  @db.Decimal(10, 6)
+  source          String   @default("MANUAL")  // MANUAL, EXCHANGE_RATE_API, FIXER, OPENEXCHANGE
+  recordedAt      DateTime @default(now())
+  validFrom       DateTime @default(now())
+  validUntil      DateTime?
+  createdAt       DateTime @default(now())
+  
+  // Relations
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, fromCurrency, toCurrency, validFrom], map: "CurrencyExchangeRate_ws_from_to_from_key")
+  @@index([workspaceId, fromCurrency, toCurrency, validFrom])
+  @@index([workspaceId, recordedAt])
+}
+
+model SavedReport {
+  id              String       @id @default(cuid())
+  workspaceId     String
+  name            String       @db.VarChar(200)
+  description     String?      @db.Text
+  reportType      String       @db.VarChar(100)  // e.g., "traffic", "acquisition", "revenue", "attribution"
+  config          Json         // Report configuration: filters, date range, metrics, dimensions, visualization
+  schedule        Json?        // Cron expression, timezone, recipients, format
+  isScheduled     Boolean      @default(false)
+  lastRunAt       DateTime?
+  nextRunAt       DateTime?
+  createdById     String
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  
+  // Relations
+  workspace       Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy       User         @relation("SavedReportCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  exports         ReportExport[]
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, createdById])
+  @@index([workspaceId, isScheduled, nextRunAt])
+}
+
+model ReportExport {
+  id                String       @id @default(cuid())
+  workspaceId       String
+  savedReportId     String?
+  reportType        String       @db.VarChar(100)
+  format            ReportFormat @default(CSV)
+  status            ReportStatus @default(PENDING)
+  config            Json         // Report config at time of generation
+  filePath          String?      // Path to generated file (S3, local, etc.)
+  fileSize          Int?
+  rowCount          Int?
+  errorMessage      String?
+  requestedById     String
+  startedAt         DateTime?
+  completedAt       DateTime?
+  expiresAt         DateTime?    // For temporary download links
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  
+  // Relations
+  workspace         Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  savedReport       SavedReport? @relation(fields: [savedReportId], references: [id], onDelete: SetNull)
+  requestedBy       User         @relation("ReportExportRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status, createdAt])
+  @@index([workspaceId, savedReportId, createdAt])
+  @@index([workspaceId, requestedById, createdAt])
+}
+
+model AggregationJob {
+  id                String            @id @default(cuid())
+  workspaceId       String
+  jobType           AggregationJobType
+  status            AggregationJobStatus @default(PENDING)
+  config            Json              // Job-specific configuration
+  periodStart       DateTime?         // For time-bounded jobs
+  periodEnd         DateTime?
+  cursor            String?           // For incremental processing
+  processedCount    Int               @default(0)
+  failedCount       Int               @default(0)
+  errorMessage      String?
+  startedAt         DateTime?
+  completedAt       DateTime?
+  scheduledAt       DateTime          @default(now())
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  
+  // Relations
+  workspace         Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, jobType, status, scheduledAt])
+  @@index([workspaceId, status, scheduledAt])
+}
+
+model AnalyticsConfiguration {
+  id                          String   @id @default(cuid())
+  workspaceId                 String   @unique
+  
+  // Attribution settings
+  defaultAttributionModel     AttributionModel @default(LINEAR)
+  attributionWindowDays       Int      @default(90)
+  attributionWindowType       AttributionWindowType @default(DAYS)
+  positionBasedFirstWeight    Decimal  @default(0.4)  @db.Decimal(3, 2)
+  positionBasedLastWeight     Decimal  @default(0.4)  @db.Decimal(3, 2)
+  positionBasedMiddleWeight   Decimal  @default(0.2)  @db.Decimal(3, 2)
+  timeDecayHalfLifeDays       Int      @default(7)
+  
+  // Currency settings
+  baseCurrency                String   @default("USD")  @db.VarChar(3)
+  autoCurrencyConversion      Boolean  @default(false)
+  exchangeRateProvider        String?  // API provider for rates
+  exchangeRateApiKey          String?  @db.Text  // Encrypted
+  
+  // Data retention
+  eventRetentionDays          Int      @default(730)  // 2 years
+  aggregationRetentionDays    Int      @default(2555) // 7 years
+  piiRetentionDays            Int      @default(90)   // PII data retention
+  
+  // Privacy
+  requireConsentForTracking   Boolean  @default(true)
+  anonymizeIpAddresses        Boolean  @default(true)
+  hashAnonymousIds            Boolean  @default(false)
+  
+  // Aggregation
+  hourlyRollupEnabled         Boolean  @default(true)
+  dailyRollupEnabled          Boolean  @default(true)
+  attributionRecomputeEnabled Boolean  @default(true)
+  
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+  
+  // Relations
+  workspace                   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  @@index([workspaceId])
+}
+
+model AnalyticsConsentLog {
+  id                String   @id @default(cuid())
+  workspaceId       String
+  websiteId         String?
+  anonymousId       String
+  consentGiven      Boolean
+  consentCategories String[] @default([])  // e.g., ["analytics", "marketing", "personalization"]
+  consentVersion    String   @default("1.0")
+  ipHash            String?  @db.VarChar(64)
+  userAgent         String?  @db.VarChar(500)
+  metadata          Json?
+  createdAt         DateTime @default(now())
+  
+  // Relations
+  workspace         Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  website           Website?  @relation(fields: [websiteId], references: [id], onDelete: SetNull)
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, anonymousId, createdAt])
+  @@index([workspaceId, websiteId, createdAt])
+}
+
+// Add relations to existing models
+// (These are reference comments - the actual relations are defined on the other models above)
+// Contact.analyticsEvents          AnalyticsEvent[]      @relation("ContactAnalyticsEvents")
+// Contact.attributionTouchpoints   AttributionTouchpoint[] @relation("ContactAttributionTouchpoints")
+// Contact.attributionResults       AttributionResult[]   @relation("ContactAttributionResults")
+// Contact.revenueEvents            RevenueEvent[]        @relation("ContactRevenueEvents")
+// Deal.attributionResults          AttributionResult[]   @relation("DealAttributionResults")
+// Deal.revenueEvents               RevenueEvent[]        @relation("DealRevenueEvents")
+// Workspace.analyticsEvents        AnalyticsEvent[]
+// Workspace.attributionTouchpoints AttributionTouchpoint[]
+// Workspace.attributionResults     AttributionResult[]
+// Workspace.revenueEvents          RevenueEvent[]
+// Workspace.currencyExchangeRates  CurrencyExchangeRate[]
+// Workspace.savedReports           SavedReport[]
+// Workspace.reportExports          ReportExport[]
+// Workspace.aggregationJobs        AggregationJob[]
+// Workspace.analyticsConfiguration AnalyticsConfiguration?
+// Workspace.analyticsConsentLogs   AnalyticsConsentLog[]
 
