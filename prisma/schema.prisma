@@ -396,6 +396,18 @@ model Workspace {
   savedReports            SavedReport[]
   reportExports           ReportExport[]
   aggregationJobs         AggregationJob[]
+  billingConfiguration    BillingConfiguration?
+  billingPlans            BillingPlan[]
+  subscriptions           WorkspaceSubscription[]
+  billingCustomer         BillingCustomer?
+  invoices                Invoice[]
+  paymentTransactions     PaymentTransaction[]
+  paymentMethods          PaymentMethodReference[]
+  usageRecords            UsageRecord[]
+  usageAggregations       UsageAggregation[]
+  subscriptionChanges     SubscriptionChange[]
+  billingWebhookEvents    BillingWebhookEvent[]
+  invoiceLineItems        InvoiceLineItem[]
   analyticsConfiguration  AnalyticsConfiguration?
   analyticsConsentLogs    AnalyticsConsentLog[]
 }
@@ -3200,4 +3212,714 @@ model AnalyticsConsentLog {
 // Workspace.aggregationJobs        AggregationJob[]
 // Workspace.analyticsConfiguration AnalyticsConfiguration?
 // Workspace.analyticsConsentLogs   AnalyticsConsentLog[]
+
+
+// ============================================
+// Billing & Subscriptions Enums (Phase 10)
+// ============================================
+
+enum BillingInterval {
+  MONTHLY
+  ANNUAL
+}
+
+enum BillingPlanStatus {
+  ACTIVE
+  ARCHIVED
+  DRAFT
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  PAUSED
+  EXPIRED
+  INCOMPLETE
+}
+
+enum SubscriptionChangeType {
+  UPGRADE
+  DOWNGRADE
+  CANCELLATION
+  REACTIVATION
+  PAUSE
+  RESUME
+  TRIAL_START
+  TRIAL_END
+  PLAN_CHANGE
+  QUANTITY_CHANGE
+  BILLING_INTERVAL_CHANGE
+}
+
+enum PaymentProvider {
+  PAYSTACK
+  FLUTTERWAVE
+  STRIPE
+}
+
+enum PaymentMethodType {
+  CARD
+  BANK_TRANSFER
+  MOBILE_MONEY
+  USSD
+  BANK_ACCOUNT
+  WALLET
+  OTHER
+}
+
+enum TransactionStatus {
+  PENDING
+  PROCESSING
+  SUCCESS
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+  VOIDED
+  DISPUTED
+  CHARGEBACK
+}
+
+enum TransactionType {
+  CHARGE
+  REFUND
+  SUBSCRIPTION_PAYMENT
+  USAGE_CHARGE
+  SETUP_FEE
+  TRIAL_CHARGE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  VOID
+  UNCOLLECTIBLE
+  PAST_DUE
+}
+
+enum WebhookEventType {
+  PAYMENT_SUCCESS
+  PAYMENT_FAILED
+  SUBSCRIPTION_CREATED
+  SUBSCRIPTION_UPDATED
+  SUBSCRIPTION_CANCELED
+  SUBSCRIPTION_RENEWED
+  SUBSCRIPTION_PAST_DUE
+  REFUND_PROCESSED
+  CHARGEBACK_RECEIVED
+  INVOICE_CREATED
+  INVOICE_PAID
+  INVOICE_FAILED
+  MANDATE_UPDATED
+  CUSTOMER_UPDATED
+}
+
+enum WebhookProcessingStatus {
+  RECEIVED
+  PROCESSING
+  COMPLETED
+  FAILED
+  IGNORED
+}
+
+enum UsageMetric {
+  SOCIAL_ACCOUNTS
+  PUBLISHED_POSTS
+  AI_GENERATIONS
+  TEAM_MEMBERS
+  WEBSITES
+  TRACKED_EVENTS
+  CRM_CONTACTS
+  CRM_LEADS
+  EMAIL_SENDS
+  API_REQUESTS
+  STORAGE_GB
+  N8N_INTEGRATIONS
+  N8N_EXECUTIONS
+}
+
+enum UsageAggregationPeriod {
+  HOURLY
+  DAILY
+  MONTHLY
+}
+
+enum EntitlementType {
+  FEATURE
+  USAGE_LIMIT
+  TEAM_SEATS
+  API_ACCESS
+  INTEGRATIONS
+  PUBLISHING
+  ANALYTICS
+  STORAGE
+  CUSTOM
+}
+
+enum LimitExceededAction {
+  BLOCK
+  ALLOW_OVERAGE
+  NOTIFY_ONLY
+  READ_ONLY
+}
+
+enum BillingContactType {
+  PRIMARY
+  FINANCE
+  TECHNICAL
+  LEGAL
+}
+
+// ============================================
+// Billing & Subscriptions Models (Phase 10)
+// ============================================
+
+model BillingPlan {
+  id                    String               @id @default(cuid())
+  workspaceId           String?              // Null = global plan, set = workspace-specific override
+  name                  String               @db.VarChar(100)
+  slug                  String               @db.VarChar(50)
+  description           String?              @db.Text
+  status                BillingPlanStatus    @default(ACTIVE)
+  
+  // Pricing
+  monthlyPriceCents     Int                  // Price in minor currency units (cents)
+  annualPriceCents      Int
+  currency              String               @default("USD") @db.VarChar(3)
+  setupFeeCents         Int                  @default(0)
+  
+  // Trial
+  trialDays             Int                  @default(0)
+  trialRequiresPayment  Boolean              @default(false)
+  
+  // Limits (0 = unlimited, null = not applicable)
+  maxSocialAccounts     Int?
+  maxPublishedPosts     Int?
+  maxAIGenerations      Int?
+  maxTeamMembers        Int?
+  maxWebsites           Int?
+  maxTrackedEvents      Int?
+  maxCRMContacts        Int?
+  maxCRMLeads           Int?
+  maxEmailSends         Int?
+  maxAPIRequests        Int?
+  maxStorageGB          Int?
+  maxN8NIntegrations    Int?
+  maxN8NExecutions      Int?
+  
+  // Features (JSON for flexibility)
+  features              Json                 @default("{}")
+  
+  // Metadata
+  sortOrder             Int                  @default(0)
+  isPopular             Boolean              @default(false)
+  metadata              Json                 @default("{}")
+  
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  
+  // Relations
+  workspace             Workspace?           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  subscriptions         WorkspaceSubscription[]
+  fromSubscriptionChanges SubscriptionChange[] @relation("SubscriptionChangeFromPlan")
+  toSubscriptionChanges   SubscriptionChange[] @relation("SubscriptionChangeToPlan")
+  
+  @@unique([workspaceId, slug], map: "BillingPlan_workspace_slug_key")
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status, sortOrder])
+}
+
+model WorkspaceSubscription {
+  id                    String               @id @default(cuid())
+  workspaceId           String
+  billingPlanId         String
+  status                SubscriptionStatus   @default(INCOMPLETE)
+  billingInterval       BillingInterval      @default(MONTHLY)
+  
+  // Provider references
+  provider              PaymentProvider
+  providerCustomerId    String               // Customer ID at payment provider
+  providerSubscriptionId String?             // Subscription ID at payment provider
+  providerPriceId       String?              // Price ID at payment provider
+  
+  // Billing cycle
+  currentPeriodStart    DateTime             @default(now())
+  currentPeriodEnd      DateTime             @default(now())
+  trialStart            DateTime?
+  trialEnd              DateTime?
+  canceledAt            DateTime?
+  endedAt               DateTime?
+  
+  // Grace period
+  gracePeriodDays       Int                  @default(7)
+  gracePeriodEndsAt     DateTime?
+  
+  // Quantity (for seat-based plans)
+  quantity              Int                  @default(1)
+  
+  // Pricing at time of subscription (for historical accuracy)
+  priceCents            Int
+  currency              String               @default("USD") @db.VarChar(3)
+  
+  // Metadata
+  metadata              Json                 @default("{}")
+  cancelAtPeriodEnd     Boolean              @default(false)
+  pauseCollection       Boolean              @default(false)
+  
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  
+  // Relations
+  workspace             Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  billingPlan           BillingPlan          @relation(fields: [billingPlanId], references: [id], onDelete: Restrict)
+  invoices              Invoice[]
+  transactions          PaymentTransaction[]
+  usageRecords          UsageRecord[]
+  usageAggregations     UsageAggregation[]
+  subscriptionChanges   SubscriptionChange[]
+  paymentMethods        PaymentMethodReference[]
+  
+  @@unique([workspaceId, id])
+  @@unique([provider, providerSubscriptionId], map: "WorkspaceSubscription_provider_sub_key")
+  @@index([workspaceId, status])
+  @@index([workspaceId, provider, providerCustomerId])
+  @@index([providerSubscriptionId])
+  @@index([currentPeriodEnd, status])
+}
+
+model BillingCustomer {
+  id                    String               @id @default(cuid())
+  workspaceId           String               @unique
+  provider              PaymentProvider
+  providerCustomerId    String               // Customer ID at payment provider
+  email                 String               @db.VarChar(255)
+  name                  String?
+  phone                 String?              @db.VarChar(50)
+  taxId                 String?              @db.VarChar(100)
+  address               Json?                // {line1, line2, city, state, postalCode, country}
+  metadata              Json                 @default("{}")
+  isDeleted             Boolean              @default(false)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  
+  // Relations
+  workspace             Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  paymentMethods        PaymentMethodReference[]
+  invoices              Invoice[]
+  transactions          PaymentTransaction[]
+  
+  @@unique([provider, providerCustomerId], map: "BillingCustomer_provider_customer_key")
+  @@index([workspaceId])
+  @@index([email])
+}
+
+model PaymentMethodReference {
+  id                    String               @id @default(cuid())
+  workspaceId           String
+  subscriptionId        String?
+  customerId            String
+  provider              PaymentProvider
+  providerPaymentMethodId String             // Payment method ID at provider
+  type                  PaymentMethodType
+  brand                 String?              // e.g., "visa", "mastercard", "paystack"
+  last4                 String?              @db.VarChar(4)
+  expMonth              Int?
+  expYear               Int?
+  bankName              String?
+  accountLast4          String?
+  country               String?              @db.VarChar(2)
+  isDefault             Boolean              @default(false)
+  isDeleted             Boolean              @default(false)
+  metadata              Json                 @default("{}")
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  
+  // Relations
+  workspace             Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  subscription          WorkspaceSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  customer              BillingCustomer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  transactions          PaymentTransaction[]
+  
+  @@unique([workspaceId, id])
+  @@unique([provider, providerPaymentMethodId], map: "PaymentMethodReference_provider_pm_key")
+  @@index([workspaceId, isDefault])
+  @@index([subscriptionId])
+  @@index([customerId])
+}
+
+model PaymentTransaction {
+  id                    String               @id @default(cuid())
+  workspaceId           String
+  subscriptionId        String?
+  customerId            String
+  paymentMethodId       String?
+  invoiceId             String?              // Local invoice reference
+  
+  // Provider references
+  provider              PaymentProvider
+  providerTransactionId String               // Transaction/charge ID at provider
+  providerInvoiceId     String?              // Invoice ID at provider (if applicable)
+  
+  // Transaction details
+  type                  TransactionType      @default(CHARGE)
+  status                TransactionStatus    @default(PENDING)
+  amountCents           Int
+  currency              String               @default("USD") @db.VarChar(3)
+  amountRefundedCents   Int                  @default(0)
+  
+  // Description
+  description           String?
+  metadata              Json                 @default("{}")
+  
+  // Idempotency
+  idempotencyKey        String?              @db.VarChar(128)
+  
+  // Timestamps
+  initiatedAt           DateTime             @default(now())
+  processedAt           DateTime?
+  failedAt              DateTime?
+  failureReason         String?
+  failureCode           String?
+  
+  // Refund tracking
+  refundedAt            DateTime?
+  refundReason          String?
+  
+  // Reconciliation
+  isReconciled          Boolean              @default(false)
+  reconciledAt          DateTime?
+  
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  
+  // Relations
+  workspace             Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  subscription          WorkspaceSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  customer              BillingCustomer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  paymentMethod         PaymentMethodReference? @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
+  invoiceLineItems      InvoiceLineItem[]
+  invoice               Invoice?             @relation("InvoiceTransactions", fields: [invoiceId], references: [id], onDelete: SetNull)
+  
+  @@unique([workspaceId, id])
+  @@unique([provider, providerTransactionId], map: "PaymentTransaction_provider_txn_key")
+  @@unique([idempotencyKey], map: "PaymentTransaction_idempotency_key")
+  @@index([workspaceId, status, initiatedAt])
+  @@index([workspaceId, subscriptionId, initiatedAt])
+  @@index([customerId, initiatedAt])
+  @@index([subscriptionId, status])
+  @@index([invoiceId])
+  @@index([idempotencyKey])
+}
+
+model Invoice {
+  id                    String               @id @default(cuid())
+  workspaceId           String
+  subscriptionId        String?
+  customerId            String
+  
+  // Provider references
+  provider              PaymentProvider?
+  providerInvoiceId     String?
+  
+  // Invoice details
+  number                String               // Human-readable invoice number
+  status                InvoiceStatus        @default(DRAFT)
+  currency              String               @default("USD") @db.VarChar(3)
+  subtotalCents         Int                  @default(0)
+  taxCents              Int                  @default(0)
+  discountCents         Int                  @default(0)
+  totalCents            Int                  @default(0)
+  amountPaidCents       Int                  @default(0)
+  amountDueCents        Int                  @default(0)
+  
+  // Billing period
+  periodStart           DateTime
+  periodEnd             DateTime
+  
+  // Dates
+  issuedAt              DateTime?
+  dueAt                 DateTime?
+  paidAt                DateTime?
+  voidedAt              DateTime?
+  
+  // Metadata
+  notes                 String?              @db.Text
+  metadata              Json                 @default("{}")
+  
+  // PDF/Document
+  documentUrl           String?
+  documentGeneratedAt   DateTime?
+  
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  
+  // Relations
+  workspace             Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  subscription          WorkspaceSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  customer              BillingCustomer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  lineItems             InvoiceLineItem[]
+  transactions          PaymentTransaction[] @relation("InvoiceTransactions")
+  
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, number], map: "Invoice_workspace_number_key")
+  @@unique([provider, providerInvoiceId], map: "Invoice_provider_invoice_key")
+  @@index([workspaceId, status, issuedAt])
+  @@index([workspaceId, subscriptionId, periodStart])
+  @@index([workspaceId, customerId, issuedAt])
+  @@index([dueAt, status])
+}
+
+model InvoiceLineItem {
+  id                    String               @id @default(cuid())
+  workspaceId           String
+  invoiceId             String
+  transactionId         String?
+  
+  // Line item details
+  description           String
+  quantity              Int                  @default(1)
+  unitPriceCents        Int
+  totalCents            Int
+  currency              String               @default("USD") @db.VarChar(3)
+  
+  // Categorization
+  type                  TransactionType      @default(CHARGE)
+  usageMetric           UsageMetric?
+  usageQuantity         Int?
+  usageUnit             String?
+  
+  // Metadata
+  metadata              Json                 @default("{}")
+  sortOrder             Int                  @default(0)
+  
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  
+  // Relations
+  workspace             Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoice               Invoice              @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  transaction           PaymentTransaction?  @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, invoiceId, sortOrder])
+  @@index([workspaceId, usageMetric])
+}
+
+model BillingWebhookEvent {
+  id                    String               @id @default(cuid())
+  workspaceId           String?
+  provider              PaymentProvider
+  providerEventId       String               // Event ID from provider
+  eventType             WebhookEventType
+  status                WebhookProcessingStatus @default(RECEIVED)
+  
+  // Payload
+  rawPayload            String               @db.Text
+  processedPayload      Json?
+  
+  // Processing
+  attempts              Int                  @default(0)
+  lastAttemptAt         DateTime?
+  lastError             String?
+  processedAt           DateTime?
+  
+  // Idempotency/replay protection
+  signatureVerified     Boolean              @default(false)
+  
+  // Related entities (populated after processing)
+  subscriptionId        String?
+  transactionId         String?
+  invoiceId             String?
+  customerId            String?
+  
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  
+  // Relations
+  workspace             Workspace?           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@unique([provider, providerEventId], map: "BillingWebhookEvent_provider_event_key")
+  @@index([workspaceId, status, createdAt])
+  @@index([provider, eventType, createdAt])
+  @@index([subscriptionId])
+  @@index([transactionId])
+  @@index([invoiceId])
+}
+
+model UsageRecord {
+  id                    String               @id @default(cuid())
+  workspaceId           String
+  subscriptionId        String?
+  metric                UsageMetric
+  quantity              Int                  @default(1)
+  unit                  String               @default("count")
+  
+  // Identifiers for deduplication
+  idempotencyKey        String               @db.VarChar(128)
+  referenceId           String?              // e.g., post ID, generation ID, contact ID
+  referenceType         String?              // e.g., "ContentPost", "AIGeneration", "Contact"
+  
+  // Billing period
+  periodStart           DateTime
+  periodEnd             DateTime
+  recordedAt            DateTime             @default(now())
+  
+  // Metadata
+  metadata              Json                 @default("{}")
+  
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  
+  // Relations
+  workspace             Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  subscription          WorkspaceSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  
+  @@unique([workspaceId, id])
+  @@unique([idempotencyKey], map: "UsageRecord_idempotency_key")
+  @@index([workspaceId, subscriptionId, metric, periodStart])
+  @@index([workspaceId, metric, recordedAt])
+  @@index([referenceId, referenceType])
+  @@index([subscriptionId, periodStart, periodEnd])
+}
+
+model UsageAggregation {
+  id                    String               @id @default(cuid())
+  workspaceId           String
+  subscriptionId        String
+  metric                UsageMetric
+  period                UsageAggregationPeriod
+  periodStart           DateTime
+  periodEnd             DateTime
+  quantity              Int                  @default(0)
+  limitQuantity         Int?                 // Plan limit at time of aggregation
+  overageQuantity       Int                  @default(0)
+  overagePriceCents     Int                  @default(0)
+  
+  // Status
+  isBilled              Boolean              @default(false)
+  billedAt              DateTime?
+  billedTransactionId   String?
+  
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  
+  // Relations
+  workspace             Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  subscription          WorkspaceSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@unique([subscriptionId, metric, period, periodStart], map: "UsageAggregation_sub_metric_period_key")
+  @@index([workspaceId, subscriptionId, period, periodStart])
+  @@index([workspaceId, metric, periodStart])
+  @@index([isBilled, periodStart])
+}
+
+model SubscriptionChange {
+  id                    String               @id @default(cuid())
+  workspaceId           String
+  subscriptionId        String
+  type                  SubscriptionChangeType
+  fromPlanId            String?
+  toPlanId              String?
+  fromInterval          BillingInterval?
+  toInterval            BillingInterval?
+  fromQuantity          Int?
+  toQuantity            Int?
+  fromPriceCents        Int?
+  toPriceCents          Int?
+  prorationCents        Int                  @default(0)
+  effectiveAt           DateTime             @default(now())
+  processedAt           DateTime?
+  metadata              Json                 @default("{}")
+  reason                String?
+  initiatedBy           String?              // User ID or "system"
+  
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  
+  // Relations
+  workspace             Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  subscription          WorkspaceSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  fromPlan              BillingPlan?         @relation("SubscriptionChangeFromPlan", fields: [fromPlanId], references: [id], onDelete: SetNull)
+  toPlan                BillingPlan?         @relation("SubscriptionChangeToPlan", fields: [toPlanId], references: [id], onDelete: SetNull)
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, subscriptionId, effectiveAt])
+  @@index([subscriptionId, type, effectiveAt])
+}
+
+model BillingConfiguration {
+  id                    String               @id @default(cuid())
+  workspaceId           String               @unique
+  
+  // Default billing contact
+  billingEmail          String               @db.VarChar(255)
+  billingName           String?
+  billingPhone          String?              @db.VarChar(50)
+  taxId                 String?              @db.VarChar(100)
+  billingAddress        Json?                // {line1, line2, city, state, postalCode, country}
+  
+  // Currency
+  currency              String               @default("USD") @db.VarChar(3)
+  
+  // Tax
+  taxExempt             Boolean              @default(false)
+  taxExemptCertificate  String?
+  taxCalculationEnabled Boolean              @default(true)
+  
+  // Invoice settings
+  invoicePrefix         String               @default("INV")
+  invoiceNumberSequence Int                  @default(1)
+  autoChargeInvoices    Boolean              @default(true)
+  invoiceDueDays        Int                  @default(30)
+  
+  // Grace periods
+  paymentGracePeriodDays Int                 @default(7)
+  cancellationGracePeriodDays Int           @default(0)
+  
+  // Provider configuration (encrypted credentials stored separately)
+  primaryProvider       PaymentProvider      @default(PAYSTACK)
+  paystackEnabled       Boolean              @default(false)
+  flutterwaveEnabled    Boolean              @default(false)
+  stripeEnabled         Boolean              @default(false)
+  
+  // Usage
+  usageMeteringEnabled  Boolean              @default(true)
+  usageRolloverEnabled  Boolean              @default(false)
+  
+  // Notifications
+  notifyOnPaymentFailure     Boolean         @default(true)
+  notifyOnSubscriptionChange Boolean         @default(true)
+  notifyOnUsageLimit         Boolean         @default(true)
+  notifyOnInvoiceDue         Boolean         @default(true)
+  
+  // Metadata
+  metadata              Json                 @default("{}")
+  
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  
+  // Relations
+  workspace             Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId])
+}
+
+// Add billing relations to Workspace model
+// (Add these to the existing Workspace model relations)
+// billingConfiguration    BillingConfiguration?
+// billingPlans            BillingPlan[]
+// subscription            WorkspaceSubscription?
+// billingCustomer         BillingCustomer?
+// invoices                Invoice[]
+// paymentTransactions     PaymentTransaction[]
+// paymentMethods          PaymentMethodReference[]
+// usageRecords            UsageRecord[]
+// usageAggregations       UsageAggregation[]
+// subscriptionChanges     SubscriptionChange[]
+// billingWebhookEvents    BillingWebhookEvent[]
 

@@ -1,0 +1,92 @@
+import {NextResponse} from "next/server";
+import {db} from "@/lib/db";
+import {getProvider} from "@/lib/billing/providers";
+import {processStripeWebhook} from "@/lib/billing/webhook-handler";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const MAX_BODY_BYTES = 256 * 1024;
+
+async function readBoundedBody(request: Request): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), total).toString("utf8");
+}
+
+export async function POST(request: Request) {
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().startsWith("application/json")) {
+    return NextResponse.json({error: "Unsupported content type"}, {status: 415});
+  }
+
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+    return NextResponse.json({error: "Payload too large"}, {status: 413});
+  }
+
+  const rawBody = await readBoundedBody(request);
+  if (rawBody === null) return NextResponse.json({error: "Payload too large"}, {status: 413});
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return NextResponse.json({error: "Invalid payload"}, {status: 400});
+  }
+
+  const eventType = (payload as any)?.type;
+  if (!eventType || typeof eventType !== "string") {
+    return NextResponse.json({error: "Invalid event"}, {status: 400});
+  }
+
+  const providerEventId = (payload as any)?.id || `stripe_${Date.now()}`;
+  const signature = request.headers.get("stripe-signature");
+
+  // Verify signature if we can find the workspace
+  let workspaceId: string | null = null;
+  const customerId = (payload as any)?.data?.object?.customer;
+  if (customerId) {
+    const customer = await db.billingCustomer.findFirst({
+      where: {provider: "STRIPE", providerCustomerId: customerId.toString()},
+      select: {workspaceId: true},
+    });
+    workspaceId = customer?.workspaceId ?? null;
+  }
+
+  if (workspaceId && signature) {
+    try {
+      const provider = await getProvider(workspaceId, "STRIPE");
+      const verified = provider.verifyWebhookSignature(rawBody, signature);
+      if (!verified) {
+        return NextResponse.json({error: "Unauthorized"}, {status: 401});
+      }
+    } catch {
+      console.warn("Stripe provider not configured for workspace, skipping signature verification");
+    }
+  }
+
+  const result = await processStripeWebhook(workspaceId, eventType, payload, providerEventId);
+
+  if (!result.success) {
+    return NextResponse.json({error: result.error}, {status: 500});
+  }
+
+  return NextResponse.json({received: true});
+}

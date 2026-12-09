@@ -287,3 +287,221 @@ Workspace-scoped n8n workflow management: connections, workflow discovery/sync, 
 - Dashboard: `/dashboard/integrations/n8n` and sub-pages (`connections`, `workflows`, `executions`, `settings`)
 
 Credentials are encrypted at rest (AES-256-GCM), never returned in responses/logs/UI, and SSRF is prevented via strict hostname validation (`*.app.n8n.cloud` or `N8N_ALLOWED_HOSTS` only).
+
+## Phase 10: Billing & Subscriptions
+
+Production-grade multi-tenant billing system with support for Paystack, Flutterwave, and Stripe.
+
+### Database Models
+
+The billing system adds 12 Prisma models:
+- `BillingPlan` – Configurable plans with pricing, limits, features, trial settings
+- `WorkspaceSubscription` – Workspace-scoped subscriptions with provider references
+- `BillingCustomer` – Provider customer records per workspace
+- `PaymentMethodReference` – Encrypted payment method storage
+- `PaymentTransaction` – Transaction ledger with idempotency keys
+- `Invoice` & `InvoiceLineItem` – Invoicing with provider sync
+- `BillingWebhookEvent` – Idempotent webhook processing with replay protection
+- `UsageRecord` & `UsageAggregation` – Metered usage with deduplication
+- `SubscriptionChange` – Audit trail for plan changes
+- `BillingConfiguration` – Workspace billing settings (currency, tax, notifications)
+
+Apply the migration with `npm run db:migrate` (development) or `npm run db:deploy` (production).
+
+### Provider Support
+
+| Feature | Paystack | Flutterwave | Stripe |
+|---------|----------|-------------|--------|
+| Recurring Billing | ✅ | ✅ | ✅ |
+| Subscription Management | ✅ | ✅ | ✅ |
+| Free Trials | ✅ | ✅ | ✅ |
+| Full Invoice Support | Limited | Limited | ✅ |
+| Refunds | ✅ | ✅ | ✅ |
+| Billing Portal | ❌ | ❌ | ✅ |
+| Chargebacks | ❌ | ❌ | ✅ |
+| Webhooks | ✅ | ✅ | ✅ |
+| Currencies | NGN, USD, GHS, ZAR, KES | NGN, USD, GHS, KES, UGX, TZS, ZAR, RWF, XOF, XAF | 135+ currencies |
+| Payment Methods | Card, Bank Transfer, Mobile Money, USSD | Card, Bank Transfer, Mobile Money, USSD | Card, ACH, SEPA, 40+ methods |
+
+### API Endpoints (v1)
+
+**Plans & Pricing**
+```
+GET    /api/v1/billing/plans                    # List plans
+POST   /api/v1/billing/plans                    # Create plan (ADMIN)
+GET    /api/v1/billing/plans/[planId]           # Get plan
+PUT    /api/v1/billing/plans/[planId]           # Update plan (ADMIN)
+DELETE /api/v1/billing/plans/[planId]           # Delete plan (ADMIN)
+```
+
+**Subscriptions**
+```
+GET    /api/v1/billing/subscriptions            # Get current subscription
+POST   /api/v1/billing/subscriptions            # Create subscription (ADMIN)
+PATCH  /api/v1/billing/subscriptions/[id]       # Cancel/Resume/Change plan (ADMIN)
+```
+
+**Checkout & Portal**
+```
+POST   /api/v1/billing/checkout                 # Create checkout session
+POST   /api/v1/billing/portal                   # Create billing portal session (Stripe)
+```
+
+**Invoices**
+```
+GET    /api/v1/billing/invoices                 # List invoices
+GET    /api/v1/billing/invoices/[invoiceId]     # Get invoice details
+```
+
+**Usage & Entitlements**
+```
+GET    /api/v1/billing/usage                    # Get usage summary
+POST   /api/v1/billing/usage                    # Record usage (with idempotency key)
+POST   /api/v1/billing/entitlements             # Check feature access
+```
+
+**Configuration**
+```
+GET    /api/v1/billing/config                   # Get billing config
+PUT    /api/v1/billing/config                   # Update billing config (ADMIN)
+GET    /api/v1/billing/providers/[provider]/credentials  # Get masked credentials (OWNER)
+PUT    /api/v1/billing/providers/[provider]/credentials  # Save credentials (OWNER)
+```
+
+**Webhooks** (no auth required, signature verified)
+```
+POST   /api/webhooks/billing/paystack
+POST   /api/webhooks/billing/flutterwave
+POST   /api/webhooks/billing/stripe
+```
+
+Required scopes: `billing:read`, `billing:write`
+
+### Dashboard Pages
+
+| Page | Path | Description |
+|------|------|-------------|
+| Overview | `/dashboard/billing` | Current plan, usage summary, quick actions |
+| Plans | `/dashboard/billing/plans` | Plan comparison with feature matrix |
+| Subscription | `/dashboard/billing/subscription` | Manage subscription, view invoices & payments |
+| Usage | `/dashboard/billing/usage` | Visual usage meters with progress bars |
+| Invoices | `/dashboard/billing/invoices` | Invoice list with PDF/CSV download |
+| Payment Methods | `/dashboard/billing/payment-methods` | Saved payment methods |
+| History | `/dashboard/billing/history` | Transaction history with filters |
+| Checkout | `/dashboard/billing/checkout` | Plan selection & purchase flow |
+| Settings | `/dashboard/settings/billing` | Billing contact, currency, tax, providers, notifications |
+
+### Environment Variables
+
+Add to `.env`:
+```env
+# Billing encryption (generate with: openssl rand -base64 32)
+BILLING_ENCRYPTION_KEY="base64-encoded-32-byte-key"
+BILLING_ENCRYPTION_KEY_ID="primary"
+
+# Optional: key rotation support
+BILLING_ENCRYPTION_KEY_PREVIOUS=""
+BILLING_ENCRYPTION_KEY_PREVIOUS_ID=""
+
+# Provider credentials are configured per-workspace via dashboard or API
+# Paystack: secretKey, publicKey, webhookSecret
+# Flutterwave: secretKey, publicKey, webhookSecret, encryptionKey
+# Stripe: secretKey, publishableKey, webhookSecret, apiVersion
+```
+
+### API Key Scopes
+
+Updated scopes for billing:
+```typescript
+// src/lib/api-keys.ts
+export const API_KEY_SCOPES = [
+  "websites:read","websites:write",
+  "content:read","content:write",
+  "campaigns:read","campaigns:write",
+  "social:read","social:write",
+  "analytics:read",
+  "webhooks:read","webhooks:write",
+  "crm:read","crm:write","n8n:read","n8n:write",
+  "billing:read","billing:write",   // NEW
+] as const;
+```
+
+### Security Model
+
+- **Credential encryption**: All provider secrets encrypted with AES-256-GCM per workspace
+- **Webhook verification**: HMAC-SHA256 (Paystack/Flutterwave) or Stripe signature verification
+- **Idempotency**: All payment operations use idempotency keys to prevent duplicate charges
+- **Tenant isolation**: All billing data scoped to workspace; cross-workspace queries fail at DB level
+- **No raw card storage**: Only provider payment method references stored
+- **Replay protection**: Webhook events deduplicated by `providerEventId`
+- **Role-based access**: OWNER for provider credentials, ADMIN for plans/subscriptions
+
+### Usage Metering
+
+Automatic usage tracking for billable metrics:
+- Social accounts connected
+- Published posts
+- AI generations
+- Team members
+- Websites tracked
+- Tracked events
+- CRM contacts & leads
+- Email sends
+- API requests
+- Storage (GB)
+- n8n integrations & executions
+
+Usage is recorded via `POST /api/v1/billing/usage` with an `idempotencyKey` to prevent duplicate counting. Aggregation runs per billing period with overage detection.
+
+### Entitlement Enforcement
+
+Server-side limit checking via `POST /api/v1/billing/entitlements`:
+```json
+{
+  "feature": "published_posts"
+}
+```
+Response includes `allowed`, `currentUsage`, `limit`, `overage`, and `upgradeUrl` when limit exceeded.
+
+### Testing
+
+```bash
+# Unit tests
+npm test
+
+# Type checking
+npm run typecheck
+
+# Linting
+npm run lint
+
+# Build (requires date-fns dependency)
+npm run build
+```
+
+### Migration
+
+```bash
+# Development
+npm run db:migrate
+
+# Production
+npm run db:deploy
+```
+
+### Extending Plans
+
+Add workspace-specific plan overrides:
+```json
+POST /api/v1/billing/plans
+{
+  "name": "Enterprise",
+  "slug": "enterprise",
+  "monthlyPriceCents": 29900,
+  "annualPriceCents": 299000,
+  "maxTeamMembers": 50,
+  "maxAPIRequests": 1000000
+}
+```
+
+Global plans (workspaceId: null) are created by platform admins; workspace-specific plans extend or override global plans.

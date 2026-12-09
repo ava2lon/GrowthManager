@@ -10,6 +10,7 @@ export const API_KEY_SCOPES = [
   "analytics:read",
   "webhooks:read","webhooks:write",
   "crm:read","crm:write","n8n:read","n8n:write",
+  "billing:read","billing:write",
 ] as const;
 export type ApiKeyScope = typeof API_KEY_SCOPES[number];
 

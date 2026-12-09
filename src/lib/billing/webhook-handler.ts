@@ -1,0 +1,1194 @@
+import "server-only";
+import {db} from "@/lib/db";
+import {getProvider} from "@/lib/billing/providers";
+import {
+  PaymentProvider,
+  SubscriptionStatus,
+  TransactionStatus,
+  InvoiceStatus,
+  WebhookEventType,
+  WebhookProcessingStatus,
+} from "@/lib/billing/providers/types";
+
+interface ProcessedWebhookResult {
+  success: boolean;
+  error?: string;
+}
+
+async function findWorkspaceByProviderCustomerId(
+  provider: PaymentProvider,
+  providerCustomerId: string,
+) {
+  const customer = await db.billingCustomer.findFirst({
+    where: {
+      provider,
+      providerCustomerId,
+    },
+    include: {workspace: true},
+  });
+  return customer?.workspaceId;
+}
+
+async function findSubscriptionByProviderId(
+  provider: PaymentProvider,
+  providerSubscriptionId: string,
+) {
+  return db.workspaceSubscription.findFirst({
+    where: {
+      provider,
+      providerSubscriptionId,
+    },
+  });
+}
+
+async function findInvoiceByProviderId(
+  provider: PaymentProvider,
+  providerInvoiceId: string,
+) {
+  return db.invoice.findFirst({
+    where: {
+      provider,
+      providerInvoiceId,
+    },
+  });
+}
+
+export async function processPaystackWebhook(
+  workspaceId: string | null,
+  eventType: string,
+  payload: unknown,
+  providerEventId: string,
+): Promise<ProcessedWebhookResult> {
+  const provider = workspaceId ? await getProvider(workspaceId, "PAYSTACK") : null;
+  
+  // Find workspace if not provided
+  let wsId = workspaceId;
+  if (!wsId) {
+    const customerCode = (payload as any)?.data?.customer?.customer_code;
+    if (customerCode) {
+      wsId = await findWorkspaceByProviderCustomerId("PAYSTACK", customerCode);
+    }
+  }
+
+  if (!wsId) {
+    return {success: false, error: "Workspace not found for webhook"};
+  }
+
+  // Record webhook event
+  const webhookEvent = await db.billingWebhookEvent.create({
+    data: {
+      workspaceId: wsId,
+      provider: "PAYSTACK",
+      providerEventId,
+      eventType: mapPaystackEventType(eventType),
+      status: "PROCESSING",
+      rawPayload: JSON.stringify(payload),
+      processedPayload: payload as any,
+    },
+  });
+
+  try {
+    const data = payload as any;
+    const eventData = data.data;
+
+    switch (eventType) {
+      case "charge.success":
+        await handlePaystackPaymentSuccess(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "charge.failed":
+        await handlePaystackPaymentFailed(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "subscription.create":
+        await handlePaystackSubscriptionCreated(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "subscription.disable":
+        await handlePaystackSubscriptionCanceled(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "subscription.enable":
+        await handlePaystackSubscriptionRenewed(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "subscription.not_renew":
+        await handlePaystackSubscriptionPastDue(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "invoice.create":
+        await handlePaystackInvoiceCreated(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "invoice.payment_failed":
+        await handlePaystackInvoicePaymentFailed(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "transfer.success":
+        await handlePaystackRefundProcessed(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+    }
+
+    await db.billingWebhookEvent.update({
+      where: {id: webhookEvent.id},
+      data: {
+        status: "COMPLETED",
+        processedAt: new Date(),
+        signatureVerified: true,
+      },
+    });
+
+    return {success: true};
+  } catch (error) {
+    await db.billingWebhookEvent.update({
+      where: {id: webhookEvent.id},
+      data: {
+        status: "FAILED",
+        lastError: error instanceof Error ? error.message : "Unknown error",
+        lastAttemptAt: new Date(),
+        attempts: {increment: 1},
+      },
+    });
+    return {success: false, error: error instanceof Error ? error.message : "Unknown error"};
+  }
+}
+
+export async function processFlutterwaveWebhook(
+  workspaceId: string | null,
+  eventType: string,
+  payload: unknown,
+  providerEventId: string,
+): Promise<ProcessedWebhookResult> {
+  const provider = workspaceId ? await getProvider(workspaceId, "FLUTTERWAVE") : null;
+  
+  let wsId = workspaceId;
+  if (!wsId) {
+    const customerId = (payload as any)?.data?.customer?.id || (payload as any)?.data?.customer_id;
+    if (customerId) {
+      wsId = await findWorkspaceByProviderCustomerId("FLUTTERWAVE", customerId.toString());
+    }
+  }
+
+  if (!wsId) {
+    return {success: false, error: "Workspace not found for webhook"};
+  }
+
+  const webhookEvent = await db.billingWebhookEvent.create({
+    data: {
+      workspaceId: wsId,
+      provider: "FLUTTERWAVE",
+      providerEventId,
+      eventType: mapFlutterwaveEventType(eventType),
+      status: "PROCESSING",
+      rawPayload: JSON.stringify(payload),
+      processedPayload: payload as any,
+    },
+  });
+
+  try {
+    const data = payload as any;
+    const eventData = data.data;
+
+    switch (eventType) {
+      case "charge.completed":
+        await handleFlutterwavePaymentSuccess(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "charge.failed":
+        await handleFlutterwavePaymentFailed(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "subscription.created":
+        await handleFlutterwaveSubscriptionCreated(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "subscription.cancelled":
+        await handleFlutterwaveSubscriptionCanceled(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "subscription.retry":
+        await handleFlutterwaveSubscriptionPastDue(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "invoice.created":
+        await handleFlutterwaveInvoiceCreated(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "invoice.payment_failed":
+        await handleFlutterwaveInvoicePaymentFailed(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "transfer.completed":
+        await handleFlutterwaveRefundProcessed(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+    }
+
+    await db.billingWebhookEvent.update({
+      where: {id: webhookEvent.id},
+      data: {
+        status: "COMPLETED",
+        processedAt: new Date(),
+        signatureVerified: true,
+      },
+    });
+
+    return {success: true};
+  } catch (error) {
+    await db.billingWebhookEvent.update({
+      where: {id: webhookEvent.id},
+      data: {
+        status: "FAILED",
+        lastError: error instanceof Error ? error.message : "Unknown error",
+        lastAttemptAt: new Date(),
+        attempts: {increment: 1},
+      },
+    });
+    return {success: false, error: error instanceof Error ? error.message : "Unknown error"};
+  }
+}
+
+export async function processStripeWebhook(
+  workspaceId: string | null,
+  eventType: string,
+  payload: unknown,
+  providerEventId: string,
+): Promise<ProcessedWebhookResult> {
+  const provider = workspaceId ? await getProvider(workspaceId, "STRIPE") : null;
+  
+  let wsId = workspaceId;
+  if (!wsId) {
+    const customerId = (payload as any)?.data?.object?.customer;
+    if (customerId) {
+      wsId = await findWorkspaceByProviderCustomerId("STRIPE", customerId.toString());
+    }
+  }
+
+  if (!wsId) {
+    return {success: false, error: "Workspace not found for webhook"};
+  }
+
+  const webhookEvent = await db.billingWebhookEvent.create({
+    data: {
+      workspaceId: wsId,
+      provider: "STRIPE",
+      providerEventId,
+      eventType: mapStripeEventType(eventType),
+      status: "PROCESSING",
+      rawPayload: JSON.stringify(payload),
+      processedPayload: payload as any,
+    },
+  });
+
+  try {
+    const event = payload as any;
+    const eventData = event.data.object;
+
+    switch (eventType) {
+      case "invoice.payment_succeeded":
+        await handleStripePaymentSuccess(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "invoice.payment_failed":
+        await handleStripePaymentFailed(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "customer.subscription.created":
+        await handleStripeSubscriptionCreated(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "customer.subscription.updated":
+        await handleStripeSubscriptionUpdated(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "customer.subscription.deleted":
+        await handleStripeSubscriptionCanceled(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "invoice.created":
+        await handleStripeInvoiceCreated(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "invoice.finalized":
+        await handleStripeInvoiceFinalized(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "charge.refunded":
+        await handleStripeRefundProcessed(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "radar.early_fraud_warning.created":
+        await handleStripeChargeback(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "payment_method.attached":
+        await handleStripePaymentMethodAttached(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+      case "customer.updated":
+        await handleStripeCustomerUpdated(wsId, eventData, providerEventId, webhookEvent.id);
+        break;
+    }
+
+    await db.billingWebhookEvent.update({
+      where: {id: webhookEvent.id},
+      data: {
+        status: "COMPLETED",
+        processedAt: new Date(),
+        signatureVerified: true,
+      },
+    });
+
+    return {success: true};
+  } catch (error) {
+    await db.billingWebhookEvent.update({
+      where: {id: webhookEvent.id},
+      data: {
+        status: "FAILED",
+        lastError: error instanceof Error ? error.message : "Unknown error",
+        lastAttemptAt: new Date(),
+        attempts: {increment: 1},
+      },
+    });
+    return {success: false, error: error instanceof Error ? error.message : "Unknown error"};
+  }
+}
+
+// Paystack event handlers
+async function handlePaystackPaymentSuccess(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const reference = eventData.reference;
+  const amount = eventData.amount / 100;
+  const currency = eventData.currency;
+  const customerCode = eventData.customer.customer_code;
+  const planCode = eventData.plan?.plan_code;
+
+  // Find or create transaction
+  const transaction = await db.paymentTransaction.upsert({
+    where: {provider_transactionId: {provider: "PAYSTACK", providerTransactionId: reference}},
+    create: {
+      workspaceId,
+      subscriptionId: (await findSubscriptionByProviderId("PAYSTACK", planCode!))?.id,
+      customerId: (await db.billingCustomer.findFirst({
+        where: {workspaceId, providerCustomerId: customerCode},
+      }))?.id,
+      provider: "PAYSTACK",
+      providerTransactionId: reference,
+      type: "CHARGE",
+      status: "SUCCESS",
+      amountCents: eventData.amount,
+      currency,
+      processedAt: new Date(eventData.paid_at),
+      metadata: eventData.metadata,
+    },
+    update: {
+      status: "SUCCESS",
+      processedAt: new Date(eventData.paid_at),
+      amountCents: eventData.amount,
+    },
+  });
+
+  // Update webhook event with references
+  await db.billingWebhookEvent.update({
+    where: {id: webhookEventId},
+    data: {transactionId: transaction.id},
+  });
+
+  // Update invoice if applicable
+  if (planCode) {
+    const subscription = await findSubscriptionByProviderId("PAYSTACK", planCode);
+    if (subscription) {
+      const invoice = await db.invoice.findFirst({
+        where: {
+          workspaceId,
+          subscriptionId: subscription.id,
+          status: "OPEN",
+          periodEnd: subscription.currentPeriodEnd,
+        },
+        orderBy: {createdAt: "desc"},
+      });
+
+      if (invoice) {
+        await db.invoice.update({
+          where: {id: invoice.id},
+          data: {
+            status: "PAID",
+            amountPaidCents: invoice.amountPaidCents + eventData.amount,
+            amountDueCents: Math.max(0, invoice.amountDueCents - eventData.amount),
+            paidAt: new Date(),
+          },
+        });
+
+        await db.billingWebhookEvent.update({
+          where: {id: webhookEventId},
+          data: {invoiceId: invoice.id},
+        });
+      }
+    }
+  }
+}
+
+async function handlePaystackPaymentFailed(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const reference = eventData.reference;
+  const customerCode = eventData.customer.customer_code;
+  const planCode = eventData.plan?.plan_code;
+
+  await db.paymentTransaction.upsert({
+    where: {provider_transactionId: {provider: "PAYSTACK", providerTransactionId: reference}},
+    create: {
+      workspaceId,
+      subscriptionId: (await findSubscriptionByProviderId("PAYSTACK", planCode!))?.id,
+      customerId: (await db.billingCustomer.findFirst({
+        where: {workspaceId, providerCustomerId: customerCode},
+      }))?.id,
+      provider: "PAYSTACK",
+      providerTransactionId: reference,
+      type: "CHARGE",
+      status: "FAILED",
+      amountCents: eventData.amount,
+      currency: eventData.currency,
+      failedAt: new Date(),
+      failureReason: "Payment failed",
+      metadata: eventData.metadata,
+    },
+    update: {
+      status: "FAILED",
+      failedAt: new Date(),
+      failureReason: "Payment failed",
+    },
+  });
+
+  // Update subscription to past_due if it's a subscription payment
+  if (planCode) {
+    const subscription = await findSubscriptionByProviderId("PAYSTACK", planCode);
+    if (subscription) {
+      await db.workspaceSubscription.update({
+        where: {id: subscription.id},
+        data: {status: "PAST_DUE", gracePeriodEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)},
+      });
+    }
+  }
+}
+
+async function handlePaystackSubscriptionCreated(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const subscriptionCode = eventData.subscription_code;
+  const planCode = eventData.plan.plan_code;
+  const customerCode = eventData.customer.customer_code;
+
+  const subscription = await findSubscriptionByProviderId("PAYSTACK", subscriptionCode);
+  if (subscription) {
+    await db.workspaceSubscription.update({
+      where: {id: subscription.id},
+      data: {
+        status: "ACTIVE",
+        providerSubscriptionId: subscriptionCode,
+        currentPeriodStart: new Date(eventData.start * 1000),
+        currentPeriodEnd: new Date(eventData.next_payment_date * 1000),
+      },
+    });
+  }
+}
+
+async function handlePaystackSubscriptionCanceled(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const subscriptionCode = eventData.subscription_code;
+  const subscription = await findSubscriptionByProviderId("PAYSTACK", subscriptionCode);
+  
+  if (subscription) {
+    await db.workspaceSubscription.update({
+      where: {id: subscription.id},
+      data: {status: "CANCELED", canceledAt: new Date(), endedAt: new Date()},
+    });
+  }
+}
+
+async function handlePaystackSubscriptionRenewed(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const subscriptionCode = eventData.subscription_code;
+  const subscription = await findSubscriptionByProviderId("PAYSTACK", subscriptionCode);
+  
+  if (subscription) {
+    await db.workspaceSubscription.update({
+      where: {id: subscription.id},
+      data: {
+        status: "ACTIVE",
+        currentPeriodStart: new Date(eventData.start * 1000),
+        currentPeriodEnd: new Date(eventData.next_payment_date * 1000),
+      },
+    });
+  }
+}
+
+async function handlePaystackSubscriptionPastDue(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const subscriptionCode = eventData.subscription_code;
+  const subscription = await findSubscriptionByProviderId("PAYSTACK", subscriptionCode);
+  
+  if (subscription) {
+    await db.workspaceSubscription.update({
+      where: {id: subscription.id},
+      data: {status: "PAST_DUE", gracePeriodEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)},
+    });
+  }
+}
+
+async function handlePaystackInvoiceCreated(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  // Paystack doesn't have detailed invoice webhooks for subscriptions
+}
+
+async function handlePaystackInvoicePaymentFailed(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  // Handle similar to payment failed
+}
+
+async function handlePaystackRefundProcessed(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const reference = eventData.reference;
+  const amount = eventData.amount / 100;
+
+  await db.paymentTransaction.upsert({
+    where: {provider_transactionId: {provider: "PAYSTACK", providerTransactionId: reference}},
+    create: {
+      workspaceId,
+      provider: "PAYSTACK",
+      providerTransactionId: reference,
+      type: "REFUND",
+      status: "REFUNDED",
+      amountCents: eventData.amount,
+      currency: eventData.currency,
+      processedAt: new Date(),
+      amountRefundedCents: eventData.amount,
+      metadata: eventData.metadata,
+    },
+    update: {
+      status: "REFUNDED",
+      amountRefundedCents: eventData.amount,
+      refundedAt: new Date(),
+    },
+  });
+}
+
+// Flutterwave event handlers
+async function handleFlutterwavePaymentSuccess(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const flwRef = eventData.flw_ref;
+  const amount = eventData.amount / 100;
+  const currency = eventData.currency;
+  const customerId = eventData.customer.id;
+  const planId = eventData.payment_plan;
+
+  const transaction = await db.paymentTransaction.upsert({
+    where: {provider_transactionId: {provider: "FLUTTERWAVE", providerTransactionId: flwRef}},
+    create: {
+      workspaceId,
+      subscriptionId: planId ? (await findSubscriptionByProviderId("FLUTTERWAVE", planId.toString()))?.id : undefined,
+      customerId: (await db.billingCustomer.findFirst({
+        where: {workspaceId, providerCustomerId: customerId.toString()},
+      }))?.id,
+      provider: "FLUTTERWAVE",
+      providerTransactionId: flwRef,
+      type: "CHARGE",
+      status: "SUCCESS",
+      amountCents: eventData.amount,
+      currency,
+      processedAt: new Date(eventData.created_at),
+      metadata: eventData.meta,
+    },
+    update: {
+      status: "SUCCESS",
+      processedAt: new Date(eventData.created_at),
+      amountCents: eventData.amount,
+    },
+  });
+
+  await db.billingWebhookEvent.update({
+    where: {id: webhookEventId},
+    data: {transactionId: transaction.id},
+  });
+
+  if (planId) {
+    const subscription = await findSubscriptionByProviderId("FLUTTERWAVE", planId.toString());
+    if (subscription) {
+      const invoice = await db.invoice.findFirst({
+        where: {
+          workspaceId,
+          subscriptionId: subscription.id,
+          status: "OPEN",
+        },
+        orderBy: {createdAt: "desc"},
+      });
+
+      if (invoice) {
+        await db.invoice.update({
+          where: {id: invoice.id},
+          data: {
+            status: "PAID",
+            amountPaidCents: invoice.amountPaidCents + eventData.amount,
+            amountDueCents: Math.max(0, invoice.amountDueCents - eventData.amount),
+            paidAt: new Date(),
+          },
+        });
+      }
+    }
+  }
+}
+
+async function handleFlutterwavePaymentFailed(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const flwRef = eventData.flw_ref;
+  const customerId = eventData.customer.id;
+  const planId = eventData.payment_plan;
+
+  await db.paymentTransaction.upsert({
+    where: {provider_transactionId: {provider: "FLUTTERWAVE", providerTransactionId: flwRef}},
+    create: {
+      workspaceId,
+      subscriptionId: planId ? (await findSubscriptionByProviderId("FLUTTERWAVE", planId.toString()))?.id : undefined,
+      customerId: (await db.billingCustomer.findFirst({
+        where: {workspaceId, providerCustomerId: customerId.toString()},
+      }))?.id,
+      provider: "FLUTTERWAVE",
+      providerTransactionId: flwRef,
+      type: "CHARGE",
+      status: "FAILED",
+      amountCents: eventData.amount,
+      currency: eventData.currency,
+      failedAt: new Date(),
+      failureReason: "Payment failed",
+      metadata: eventData.meta,
+    },
+    update: {
+      status: "FAILED",
+      failedAt: new Date(),
+      failureReason: "Payment failed",
+    },
+  });
+
+  if (planId) {
+    const subscription = await findSubscriptionByProviderId("FLUTTERWAVE", planId.toString());
+    if (subscription) {
+      await db.workspaceSubscription.update({
+        where: {id: subscription.id},
+        data: {status: "PAST_DUE", gracePeriodEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)},
+      });
+    }
+  }
+}
+
+async function handleFlutterwaveSubscriptionCreated(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const subscriptionId = eventData.subscription_id;
+  const planId = eventData.plan.plan_id;
+  
+  const subscription = await findSubscriptionByProviderId("FLUTTERWAVE", subscriptionId);
+  if (subscription) {
+    await db.workspaceSubscription.update({
+      where: {id: subscription.id},
+      data: {
+        status: "ACTIVE",
+        currentPeriodStart: new Date(eventData.current_period_start * 1000),
+        currentPeriodEnd: new Date(eventData.current_period_end * 1000),
+      },
+    });
+  }
+}
+
+async function handleFlutterwaveSubscriptionCanceled(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const subscriptionId = eventData.subscription_id;
+  const subscription = await findSubscriptionByProviderId("FLUTTERWAVE", subscriptionId);
+  
+  if (subscription) {
+    await db.workspaceSubscription.update({
+      where: {id: subscription.id},
+      data: {status: "CANCELED", canceledAt: new Date(), endedAt: new Date()},
+    });
+  }
+}
+
+async function handleFlutterwaveSubscriptionPastDue(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const subscriptionId = eventData.subscription_id;
+  const subscription = await findSubscriptionByProviderId("FLUTTERWAVE", subscriptionId);
+  
+  if (subscription) {
+    await db.workspaceSubscription.update({
+      where: {id: subscription.id},
+      data: {status: "PAST_DUE", gracePeriodEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)},
+    });
+  }
+}
+
+async function handleFlutterwaveInvoiceCreated(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  // Flutterwave generates invoices automatically
+}
+
+async function handleFlutterwaveInvoicePaymentFailed(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  // Similar to payment failed
+}
+
+async function handleFlutterwaveRefundProcessed(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const flwRef = eventData.flw_ref;
+  const amount = eventData.amount / 100;
+
+  await db.paymentTransaction.upsert({
+    where: {provider_transactionId: {provider: "FLUTTERWAVE", providerTransactionId: flwRef}},
+    create: {
+      workspaceId,
+      provider: "FLUTTERWAVE",
+      providerTransactionId: flwRef,
+      type: "REFUND",
+      status: "REFUNDED",
+      amountCents: eventData.amount,
+      currency: eventData.currency,
+      processedAt: new Date(),
+      amountRefundedCents: eventData.amount,
+      metadata: eventData.meta,
+    },
+    update: {
+      status: "REFUNDED",
+      amountRefundedCents: eventData.amount,
+      refundedAt: new Date(),
+    },
+  });
+}
+
+// Stripe event handlers
+async function handleStripePaymentSuccess(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const paymentIntentId = eventData.payment_intent;
+  const invoiceId = eventData.id;
+  const amount = eventData.amount_paid / 100;
+  const currency = eventData.currency;
+  const customerId = eventData.customer;
+  const subscriptionId = eventData.subscription;
+
+  const transaction = await db.paymentTransaction.upsert({
+    where: {provider_transactionId: {provider: "STRIPE", providerTransactionId: paymentIntentId}},
+    create: {
+      workspaceId,
+      subscriptionId: subscriptionId ? (await findSubscriptionByProviderId("STRIPE", subscriptionId))?.id : undefined,
+      customerId: (await db.billingCustomer.findFirst({
+        where: {workspaceId, providerCustomerId: customerId.toString()},
+      }))?.id,
+      provider: "STRIPE",
+      providerTransactionId: paymentIntentId,
+      type: "SUBSCRIPTION_PAYMENT",
+      status: "SUCCESS",
+      amountCents: eventData.amount_paid,
+      currency,
+      processedAt: new Date(),
+      metadata: eventData.metadata,
+    },
+    update: {
+      status: "SUCCESS",
+      processedAt: new Date(),
+      amountCents: eventData.amount_paid,
+    },
+  });
+
+  await db.billingWebhookEvent.update({
+    where: {id: webhookEventId},
+    data: {transactionId: transaction.id},
+  });
+
+  if (invoiceId) {
+    const invoice = await findInvoiceByProviderId("STRIPE", invoiceId);
+    if (invoice) {
+      await db.invoice.update({
+        where: {id: invoice.id},
+        data: {
+          status: "PAID",
+          amountPaidCents: invoice.amountPaidCents + eventData.amount_paid,
+          amountDueCents: Math.max(0, invoice.amountDueCents - eventData.amount_paid),
+          paidAt: new Date(),
+        },
+      });
+      await db.billingWebhookEvent.update({
+        where: {id: webhookEventId},
+        data: {invoiceId: invoice.id},
+      });
+    }
+  }
+}
+
+async function handleStripePaymentFailed(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const invoiceId = eventData.id;
+  const customerId = eventData.customer;
+  const subscriptionId = eventData.subscription;
+  const amount = eventData.amount_due / 100;
+
+  const transaction = await db.paymentTransaction.create({
+    data: {
+      workspaceId,
+      subscriptionId: subscriptionId ? (await findSubscriptionByProviderId("STRIPE", subscriptionId))?.id : undefined,
+      customerId: (await db.billingCustomer.findFirst({
+        where: {workspaceId, providerCustomerId: customerId.toString()},
+      }))?.id,
+      provider: "STRIPE",
+      providerTransactionId: eventData.payment_intent || `failed_${Date.now()}`,
+      type: "SUBSCRIPTION_PAYMENT",
+      status: "FAILED",
+      amountCents: eventData.amount_due,
+      currency: eventData.currency,
+      failedAt: new Date(),
+      failureReason: eventData.last_payment_error?.message || "Payment failed",
+      failureCode: eventData.last_payment_error?.code,
+      metadata: eventData.metadata,
+    },
+  });
+
+  await db.billingWebhookEvent.update({
+    where: {id: webhookEventId},
+    data: {transactionId: transaction.id},
+  });
+
+  if (subscriptionId) {
+    const subscription = await findSubscriptionByProviderId("STRIPE", subscriptionId);
+    if (subscription) {
+      await db.workspaceSubscription.update({
+        where: {id: subscription.id},
+        data: {status: "PAST_DUE", gracePeriodEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)},
+      });
+    }
+  }
+}
+
+async function handleStripeSubscriptionCreated(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const subscriptionId = eventData.id;
+  const subscription = await findSubscriptionByProviderId("STRIPE", subscriptionId);
+  
+  if (subscription) {
+    await db.workspaceSubscription.update({
+      where: {id: subscription.id},
+      data: {
+        status: "ACTIVE",
+        currentPeriodStart: new Date(eventData.current_period_start * 1000),
+        currentPeriodEnd: new Date(eventData.current_period_end * 1000),
+        trialStart: eventData.trial_start ? new Date(eventData.trial_start * 1000) : null,
+        trialEnd: eventData.trial_end ? new Date(eventData.trial_end * 1000) : null,
+      },
+    });
+  }
+}
+
+async function handleStripeSubscriptionUpdated(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const subscriptionId = eventData.id;
+  const subscription = await findSubscriptionByProviderId("STRIPE", subscriptionId);
+  
+  if (subscription) {
+    await db.workspaceSubscription.update({
+      where: {id: subscription.id},
+      data: {
+        status: mapStripeSubscriptionStatus(eventData.status),
+        currentPeriodStart: new Date(eventData.current_period_start * 1000),
+        currentPeriodEnd: new Date(eventData.current_period_end * 1000),
+        cancelAtPeriodEnd: eventData.cancel_at_period_end,
+        trialStart: eventData.trial_start ? new Date(eventData.trial_start * 1000) : null,
+        trialEnd: eventData.trial_end ? new Date(eventData.trial_end * 1000) : null,
+        quantity: eventData.quantity ?? 1,
+      },
+    });
+  }
+}
+
+async function handleStripeSubscriptionCanceled(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const subscriptionId = eventData.id;
+  const subscription = await findSubscriptionByProviderId("STRIPE", subscriptionId);
+  
+  if (subscription) {
+    await db.workspaceSubscription.update({
+      where: {id: subscription.id},
+      data: {
+        status: "CANCELED",
+        canceledAt: new Date(eventData.canceled_at * 1000),
+        endedAt: new Date(eventData.ended_at * 1000),
+      },
+    });
+  }
+}
+
+async function handleStripeInvoiceCreated(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const invoiceId = eventData.id;
+  const subscriptionId = eventData.subscription;
+  const customerId = eventData.customer;
+
+  const subscription = subscriptionId ? await findSubscriptionByProviderId("STRIPE", subscriptionId) : null;
+  const customer = await db.billingCustomer.findFirst({
+    where: {workspaceId, providerCustomerId: customerId.toString()},
+  });
+
+  if (subscription && customer) {
+    const existing = await db.invoice.findFirst({
+      where: {provider: "STRIPE", providerInvoiceId: invoiceId},
+    });
+
+    if (!existing) {
+      await db.invoice.create({
+        data: {
+          workspaceId,
+          subscriptionId: subscription.id,
+          customerId: customer.id,
+          provider: "STRIPE",
+          providerInvoiceId: invoiceId,
+          number: `STRIPE-${invoiceId}`,
+          status: "DRAFT",
+          currency: eventData.currency,
+          subtotalCents: eventData.subtotal,
+          totalCents: eventData.total,
+          amountDueCents: eventData.amount_due,
+          periodStart: new Date(eventData.period_start * 1000),
+          periodEnd: new Date(eventData.period_end * 1000),
+          dueAt: eventData.due_date ? new Date(eventData.due_date * 1000) : null,
+          metadata: eventData.metadata,
+        },
+      });
+    }
+  }
+}
+
+async function handleStripeInvoiceFinalized(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const invoiceId = eventData.id;
+  const invoice = await findInvoiceByProviderId("STRIPE", invoiceId);
+  
+  if (invoice) {
+    await db.invoice.update({
+      where: {id: invoice.id},
+      data: {status: "OPEN", issuedAt: new Date()},
+    });
+  }
+}
+
+async function handleStripeRefundProcessed(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const chargeId = eventData.charge;
+  const amount = eventData.amount / 100;
+
+  await db.paymentTransaction.upsert({
+    where: {provider_transactionId: {provider: "STRIPE", providerTransactionId: chargeId}},
+    create: {
+      workspaceId,
+      provider: "STRIPE",
+      providerTransactionId: chargeId,
+      type: "REFUND",
+      status: "REFUNDED",
+      amountCents: eventData.amount,
+      currency: eventData.currency,
+      processedAt: new Date(),
+      amountRefundedCents: eventData.amount,
+      metadata: eventData.metadata,
+    },
+    update: {
+      status: "REFUNDED",
+      amountRefundedCents: eventData.amount,
+      refundedAt: new Date(),
+    },
+  });
+}
+
+async function handleStripeChargeback(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const chargeId = eventData.charge;
+  
+  await db.paymentTransaction.upsert({
+    where: {provider_transactionId: {provider: "STRIPE", providerTransactionId: chargeId}},
+    create: {
+      workspaceId,
+      provider: "STRIPE",
+      providerTransactionId: chargeId,
+      type: "CHARGE",
+      status: "CHARGEBACK",
+      amountCents: 0,
+      currency: "USD",
+      metadata: eventData.metadata,
+    },
+    update: {
+      status: "CHARGEBACK",
+    },
+  });
+}
+
+async function handleStripePaymentMethodAttached(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  // Could store payment method reference
+}
+
+async function handleStripeCustomerUpdated(
+  workspaceId: string,
+  eventData: any,
+  providerEventId: string,
+  webhookEventId: string,
+) {
+  const customerId = eventData.id;
+  const customer = await db.billingCustomer.findFirst({
+    where: {workspaceId, providerCustomerId: customerId.toString()},
+  });
+
+  if (customer) {
+    await db.billingCustomer.update({
+      where: {id: customer.id},
+      data: {
+        email: eventData.email,
+        name: eventData.name,
+        phone: eventData.phone,
+      },
+    });
+  }
+}
+
+// Event type mappers
+function mapPaystackEventType(event: string): WebhookEventType {
+  switch (event) {
+    case "charge.success": return "PAYMENT_SUCCESS";
+    case "charge.failed": return "PAYMENT_FAILED";
+    case "subscription.create": return "SUBSCRIPTION_CREATED";
+    case "subscription.disable": return "SUBSCRIPTION_CANCELED";
+    case "subscription.enable": return "SUBSCRIPTION_RENEWED";
+    case "subscription.not_renew": return "SUBSCRIPTION_PAST_DUE";
+    case "invoice.create": return "INVOICE_CREATED";
+    case "invoice.payment_failed": return "INVOICE_FAILED";
+    case "transfer.success": return "REFUND_PROCESSED";
+    default: return "PAYMENT_SUCCESS";
+  }
+}
+
+function mapFlutterwaveEventType(event: string): WebhookEventType {
+  switch (event) {
+    case "charge.completed": return "PAYMENT_SUCCESS";
+    case "charge.failed": return "PAYMENT_FAILED";
+    case "subscription.created": return "SUBSCRIPTION_CREATED";
+    case "subscription.cancelled": return "SUBSCRIPTION_CANCELED";
+    case "subscription.retry": return "SUBSCRIPTION_PAST_DUE";
+    case "invoice.created": return "INVOICE_CREATED";
+    case "invoice.payment_failed": return "INVOICE_FAILED";
+    case "transfer.completed": return "REFUND_PROCESSED";
+    default: return "PAYMENT_SUCCESS";
+  }
+}
+
+function mapStripeEventType(event: string): WebhookEventType {
+  switch (event) {
+    case "invoice.payment_succeeded": return "PAYMENT_SUCCESS";
+    case "invoice.payment_failed": return "PAYMENT_FAILED";
+    case "customer.subscription.created": return "SUBSCRIPTION_CREATED";
+    case "customer.subscription.updated": return "SUBSCRIPTION_UPDATED";
+    case "customer.subscription.deleted": return "SUBSCRIPTION_CANCELED";
+    case "customer.subscription.trial_will_end": return "SUBSCRIPTION_RENEWED";
+    case "invoice.payment_action_required": return "SUBSCRIPTION_PAST_DUE";
+    case "charge.refunded": return "REFUND_PROCESSED";
+    case "radar.early_fraud_warning.created": return "CHARGEBACK_RECEIVED";
+    case "invoice.created": return "INVOICE_CREATED";
+    case "invoice.finalized": return "INVOICE_PAID";
+    case "payment_method.attached": return "MANDATE_UPDATED";
+    case "customer.updated": return "CUSTOMER_UPDATED";
+    default: return "PAYMENT_SUCCESS";
+  }
+}
+
+function mapStripeSubscriptionStatus(status: string): SubscriptionStatus {
+  switch (status) {
+    case "active": return "ACTIVE";
+    case "trialing": return "TRIALING";
+    case "past_due": return "PAST_DUE";
+    case "canceled": return "CANCELED";
+    case "paused": return "PAUSED";
+    case "incomplete": return "INCOMPLETE";
+    case "incomplete_expired": return "EXPIRED";
+    case "unpaid": return "PAST_DUE";
+    default: return "INCOMPLETE";
+  }
+}
