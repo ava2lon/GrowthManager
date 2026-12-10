@@ -426,6 +426,24 @@ model Workspace {
   analyticsConfiguration  AnalyticsConfiguration?
   analyticsConsentLogs    AnalyticsConsentLog[]
   invoiceLineItems        InvoiceLineItem[]
+
+  // AI Agents Platform (Phase 12)
+  aiAgents              AIAgent[]
+  aiAgentVersions       AIAgentVersion[]
+  aiAgentExecutions     AIAgentExecution[]
+  aiAgentExecutionSteps AIAgentExecutionStep[]
+  aiAgentTools          AIAgentTool[]
+  aiAgentToolExecutions AIAgentToolExecution[]
+  aiAgentApprovals      AIAgentApproval[]
+  aiAgentKnowledgeSources AIAgentKnowledgeSource[]
+  aiAgentKnowledgeDocuments AIAgentKnowledgeDocument[]
+  aiAgentKnowledgeChunks AIAgentKnowledgeChunk[]
+  aiAgentMemories       AIAgentMemory[]
+  aiAgentSchedules      AIAgentSchedule[]
+  aiAgentTriggers       AIAgentTrigger[]
+  aiAgentUsage          AIAgentUsage[]
+  aiAgentBudgets        AIAgentBudget[]
+  aiAgentDelegations    AIAgentDelegation[]
 }
 
 model WorkspaceApiKey {
@@ -4589,3 +4607,927 @@ model SEOSyncJob {
   @@index([status, nextRunAt])
 }
 
+
+// ============================================
+// AI Agents Platform Models (Phase 12)
+// ============================================
+
+enum AIAgentStatus {
+  ACTIVE
+  ARCHIVED
+  DISABLED
+}
+
+enum AIAgentPurpose {
+  GROWTH_AUTOMATION
+  CRM_AUTOMATION
+  EMAIL_MARKETING
+  SOCIAL_MEDIA
+  ANALYTICS_REPORTING
+  SEO_OPTIMIZATION
+  LEAD_GENERATION
+  CUSTOMER_SUPPORT
+  CONTENT_CREATION
+  WORKFLOW_AUTOMATION
+  GENERAL_ASSISTANT
+}
+
+enum AIAgentExecutionStatus {
+  PENDING
+  RUNNING
+  WAITING_APPROVAL
+  WAITING_TOOL
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  PARTIAL
+}
+
+enum AIAgentStepType {
+  MODEL_CALL
+  TOOL_CALL
+  APPROVAL_GATE
+  CONDITION
+  DELEGATION
+  HUMAN_INPUT
+  WAIT
+}
+
+enum AIAgentStepStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  SKIPPED
+  CANCELLED
+}
+
+enum AIAgentToolCategory {
+  CRM
+  EMAIL
+  SOCIAL
+  ANALYTICS
+  SEO
+  N8N
+  BILLING
+  KNOWLEDGE
+  MEMORY
+  WEB
+  CUSTOM
+}
+
+enum AIAgentApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum AIAgentKnowledgeSourceType {
+  DOCUMENT
+  UPLOAD
+  CRM_RECORD
+  WEBSITE_CONTENT
+  SEO_DATA
+  ANALYTICS_REPORT
+  CUSTOM
+}
+
+enum AIAgentKnowledgeStatus {
+  PENDING
+  PROCESSING
+  INDEXED
+  FAILED
+  DELETED
+}
+
+enum AIAgentTriggerType {
+  MANUAL
+  SCHEDULE
+  EVENT
+  WEBHOOK
+  N8N_WORKFLOW
+}
+
+enum AIAgentMemoryType {
+  SHORT_TERM
+  LONG_TERM
+  APPROVED_FACT
+  USER_PREFERENCE
+}
+
+enum AIAgentDelegationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  COMPLETED
+  FAILED
+}
+
+enum AIModelProvider {
+  OPENAI
+  ANTHROPIC
+  GEMINI
+  GROQ
+  OPENROUTER
+  CUSTOM
+}
+
+model AIAgent {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  name                  String
+  description           String?               @db.Text
+  instructions          String                @db.Text
+  purpose               AIAgentPurpose
+  status                AIAgentStatus         @default(ACTIVE)
+  
+  // Model configuration
+  modelProvider         AIModelProvider
+  modelName             String
+  modelSettings         Json                  @default("{}")
+  fallbackProviders     Json                  @default("[]")
+  
+  // Tool permissions
+  enabledTools          String[]              @default([])
+  toolPermissions       Json                  @default("{}")
+  
+  // Knowledge configuration
+  knowledgeSourceIds    String[]              @default([])
+  knowledgeSettings     Json                  @default("{}")
+  
+  // Execution limits
+  maxSteps              Int                   @default(10)
+  maxDurationSeconds    Int                   @default(300)
+  maxTokensPerExecution Int                   @default(100000)
+  maxToolCallsPerExecution Int               @default(50)
+  
+  // Budget configuration
+  monthlyTokenBudget    Int?
+  monthlyCostBudgetUsd  Decimal?              @db.Decimal(12, 4)
+  dailyTokenBudget      Int?
+  dailyCostBudgetUsd    Decimal?              @db.Decimal(12, 4)
+  
+  // Scheduling
+  scheduleCron          String?
+  scheduleTimezone      String?               @default("UTC")
+  scheduleEnabled       Boolean               @default(false)
+  
+  // Safety & approval
+  requireApprovalFor    String[]              @default([])
+  approvalPolicy        Json                  @default("{}")
+  
+  // Multi-agent
+  parentAgentId         String?
+  delegationDepth       Int                   @default(0)
+  maxDelegationDepth    Int                   @default(3)
+  canDelegate           Boolean               @default(false)
+  
+  // Metadata
+  version               Int                   @default(1)
+  tags                  String[]              @default([])
+  metadata              Json                  @default("{}")
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  createdBy             String
+  updatedBy             String?
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  parentAgent           AIAgent?              @relation("AgentDelegation", fields: [parentAgentId], references: [id], onDelete: SetNull)
+  childAgents           AIAgent[]             @relation("AgentDelegation")
+  versions              AIAgentVersion[]      @relation("AgentVersions")
+  executions            AIAgentExecution[]    @relation("AgentExecutions")
+  approvals             AIAgentApproval[]     @relation("AgentApprovals")
+  knowledgeSources      AIAgentKnowledgeSource[] @relation("AgentKnowledgeSources")
+  memories              AIAgentMemory[]       @relation("AgentMemories")
+  schedules             AIAgentSchedule[]     @relation("AgentSchedules")
+  triggers              AIAgentTrigger[]      @relation("AgentTriggers")
+  usage                 AIAgentUsage[]        @relation("AgentUsage")
+  budgets               AIAgentBudget[]       @relation("AgentBudgets")
+  delegations           AIAgentDelegation[]   @relation("DelegationParent")
+  childDelegations      AIAgentDelegation[]   @relation("DelegationChild")
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status])
+  @@index([workspaceId, purpose])
+  @@index([workspaceId, createdBy])
+  @@index([parentAgentId])
+}
+
+model AIAgentVersion {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  agentId               String
+  version               Int
+  name                  String
+  description           String?               @db.Text
+  instructions          String                @db.Text
+  modelProvider         AIModelProvider
+  modelName             String
+  modelSettings         Json                  @default("{}")
+  fallbackProviders     Json                  @default("[]")
+  enabledTools          String[]              @default([])
+  toolPermissions       Json                  @default("{}")
+  knowledgeSourceIds    String[]              @default([])
+  knowledgeSettings     Json                  @default("{}")
+  maxSteps              Int                   @default(10)
+  maxDurationSeconds    Int                   @default(300)
+  maxTokensPerExecution Int                   @default(100000)
+  maxToolCallsPerExecution Int               @default(50)
+  monthlyTokenBudget    Int?
+  monthlyCostBudgetUsd  Decimal?              @db.Decimal(12, 4)
+  dailyTokenBudget      Int?
+  dailyCostBudgetUsd    Decimal?              @db.Decimal(12, 4)
+  scheduleCron          String?
+  scheduleTimezone      String?
+  scheduleEnabled       Boolean               @default(false)
+  requireApprovalFor    String[]              @default([])
+  approvalPolicy        Json                  @default("{}")
+  canDelegate           Boolean               @default(false)
+  maxDelegationDepth    Int                   @default(3)
+  tags                  String[]              @default([])
+  metadata              Json                  @default("{}")
+  changelog             String?               @db.Text
+  
+  createdAt             DateTime              @default(now())
+  createdBy             String
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agent                 AIAgent               @relation("AgentVersions", fields: [agentId], references: [id], onDelete: Cascade)
+  
+  @@unique([agentId, version])
+  @@unique([workspaceId, agentId, version], map: "AIAgentVersion_workspace_agent_version_key")
+  @@index([agentId, createdAt])
+  @@index([workspaceId, agentId])
+}
+
+model AIAgentExecution {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  agentId               String
+  agentVersion          Int
+  status                AIAgentExecutionStatus @default(PENDING)
+  
+  // Initiation
+  initiatedBy           String
+  initiationType        String
+  triggerId             String?
+  parentExecutionId     String?
+  
+  // Input/Output
+  input                 Json                  @default("{}")
+  output                Json?
+  finalOutput           Json?
+  
+  // Model/Provider info
+  modelProvider         AIModelProvider
+  modelName             String
+  modelSettings         Json                  @default("{}")
+  
+  // Execution tracking
+  currentStep           Int                   @default(0)
+  totalSteps            Int                   @default(0)
+  
+  // Token usage
+  promptTokens          Int                   @default(0)
+  completionTokens      Int                   @default(0)
+  totalTokens           Int                   @default(0)
+  estimatedCostUsd      Decimal               @default(0) @db.Decimal(12, 6)
+  actualCostUsd         Decimal?              @db.Decimal(12, 6)
+  
+  // Timing
+  startedAt             DateTime              @default(now())
+  completedAt           DateTime?
+  lastStepAt            DateTime?
+  
+  // Error handling
+  errorCode             String?
+  errorMessage          String?
+  retryCount            Int                   @default(0)
+  maxRetries            Int                   @default(3)
+  
+  // Idempotency
+  idempotencyKey        String?               @db.VarChar(128)
+  
+  // Metadata
+  metadata              Json                  @default("{}")
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agent                 AIAgent               @relation("AgentExecutions", fields: [agentId], references: [id], onDelete: Cascade)
+  parentExecution       AIAgentExecution?     @relation("ExecutionDelegation", fields: [parentExecutionId], references: [id], onDelete: SetNull)
+  childExecutions       AIAgentExecution[]    @relation("ExecutionDelegation")
+  steps                 AIAgentExecutionStep[] @relation("ExecutionSteps")
+  toolExecutions        AIAgentToolExecution[] @relation("ExecutionToolExecutions")
+  approvals             AIAgentApproval[]     @relation("ExecutionApprovals")
+  delegations           AIAgentDelegation[]   @relation("DelegationExecution")
+  schedule              AIAgentSchedule?      @relation("ScheduledExecution", fields: [triggerId], references: [id], onDelete: SetNull)
+  
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, idempotencyKey], map: "AIAgentExecution_idempotency_key")
+  @@index([workspaceId, agentId, status])
+  @@index([workspaceId, initiatedBy, startedAt])
+  @@index([workspaceId, status, startedAt])
+  @@index([parentExecutionId])
+  @@index([triggerId])
+}
+
+model AIAgentExecutionStep {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  executionId           String
+  stepNumber            Int
+  type                  AIAgentStepType
+  status                AIAgentStepStatus     @default(PENDING)
+  
+  // Step configuration
+  name                  String
+  description           String?               @db.Text
+  
+  // Input/Output
+  input                 Json                  @default("{}")
+  output                Json?
+  
+  // Model call details
+  modelProvider         AIModelProvider?
+  modelName             String?
+  promptTokens          Int?
+  completionTokens      Int?
+  totalTokens           Int?
+  estimatedCostUsd      Decimal?              @db.Decimal(12, 6)
+  
+  // Tool call details
+  toolName              String?
+  toolCategory          AIAgentToolCategory?
+  toolInput             Json?
+  toolOutput            Json?
+  toolDurationMs        Int?
+  
+  // Tool execution reference (stores the tool execution ID for lookup)
+  toolExecutionId       String?               @unique(map: "AIAgentExecutionStep_toolExecutionId_key")
+  
+  // Approval details
+  approvalId            String?               @unique(map: "AIAgentExecutionStep_approvalId_key")
+  
+  // Delegation details
+  delegatedAgentId      String?
+  delegationId          String?
+  
+  // Error handling
+  errorCode             String?
+  errorMessage          String?
+  retryCount            Int                   @default(0)
+  
+  // Timing
+  startedAt             DateTime?
+  completedAt           DateTime?
+  durationMs            Int?
+  
+  // Metadata
+  metadata              Json                  @default("{}")
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  execution             AIAgentExecution      @relation("ExecutionSteps", fields: [executionId], references: [id], onDelete: Cascade)
+  approval              AIAgentApproval?      @relation("StepApproval", fields: [approvalId], references: [id], onDelete: SetNull)
+  
+  @@unique([executionId, stepNumber])
+  @@unique([workspaceId, executionId, stepNumber], map: "AIAgentExecutionStep_workspace_execution_step_key")
+  @@index([executionId, status])
+  @@index([workspaceId, executionId])
+  @@index([approvalId])
+  @@index([delegationId])
+  @@index([toolExecutionId])
+}
+
+model AIAgentTool {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  name                  String
+  displayName           String
+  description           String                @db.Text
+  category              AIAgentToolCategory
+  
+  // Input/Output schemas (JSON Schema)
+  inputSchema           Json
+  outputSchema          Json
+  
+  // Execution config
+  timeoutSeconds        Int                   @default(30)
+  maxRetries            Int                   @default(2)
+  rateLimitPerMinute    Int?
+  requiresApproval      Boolean               @default(false)
+  approvalRule          Json?
+  
+  // Authorization
+  requiredPermissions   String[]              @default([])
+  sensitiveAction       Boolean               @default(false)
+  idempotent            Boolean               @default(false)
+  
+  // Implementation
+  handler               String
+  handlerConfig         Json                  @default("{}")
+  
+  // Availability
+  isEnabled             Boolean               @default(true)
+  isSystem              Boolean               @default(true)
+  availableForAgents    Boolean               @default(true)
+  
+  // Metadata
+  tags                  String[]              @default([])
+  version               Int                   @default(1)
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  executions            AIAgentToolExecution[] @relation("ToolExecutions")
+  
+  @@unique([workspaceId, name], map: "AIAgentTool_workspace_name_key")
+  @@index([workspaceId, category, isEnabled])
+  @@index([workspaceId, name, isEnabled])
+}
+
+model AIAgentToolExecution {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  executionId           String
+  stepId                String?
+  toolId                String
+  toolName              String
+  
+  // Input/Output
+  input                 Json                  @default("{}")
+  output                Json?
+  
+  // Status
+  status                String                @default("PENDING")
+  errorCode             String?
+  errorMessage          String?
+  
+  // Timing
+  startedAt             DateTime              @default(now())
+  completedAt           DateTime?
+  durationMs            Int?
+  
+  // Retry
+  retryCount            Int                   @default(0)
+  maxRetries            Int                   @default(2)
+  
+  // Idempotency
+  idempotencyKey        String?               @db.VarChar(128)
+  
+  // Metadata
+  metadata              Json                  @default("{}")
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  execution             AIAgentExecution      @relation("ExecutionToolExecutions", fields: [executionId], references: [id], onDelete: Cascade)
+  tool                  AIAgentTool           @relation("ToolExecutions", fields: [toolId], references: [id], onDelete: Cascade)
+  
+  @@unique([executionId, stepId, toolName], map: "AIAgentToolExecution_execution_step_tool_key")
+  @@unique([workspaceId, executionId, stepId, toolName], map: "AIAgentToolExecution_workspace_execution_step_tool_key")
+  @@index([executionId, status])
+  @@index([workspaceId, executionId])
+  @@index([toolId, status, startedAt])
+  @@index([idempotencyKey])
+}
+
+model AIAgentApproval {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  agentId               String
+  executionId           String
+  stepId                String?               @unique(map: "AIAgentApproval_stepId_key")
+  
+  // Approval details
+  title                 String
+  description           String                @db.Text
+  actionType            String
+  actionPayload         Json                  @default("{}")
+  actionPayloadHash     String                @db.VarChar(64)
+  
+  // Status
+  status                AIAgentApprovalStatus @default(PENDING)
+  
+  // Assignment
+  assignedTo            String[]              @default([])
+  assignedRoles         String[]              @default([])
+  
+  // Resolution
+  resolvedBy            String?
+  resolvedAt            DateTime?
+  resolution            String?               @db.Text
+  
+  // Expiration
+  expiresAt             DateTime?
+  
+  // Metadata
+  metadata              Json                  @default("{}")
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agent                 AIAgent               @relation("AgentApprovals", fields: [agentId], references: [id], onDelete: Cascade)
+  execution             AIAgentExecution      @relation("ExecutionApprovals", fields: [executionId], references: [id], onDelete: Cascade)
+  step                  AIAgentExecutionStep? @relation("StepApproval")
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status, expiresAt])
+  @@index([executionId, status])
+  @@index([agentId, status])
+  @@index([assignedTo])
+  @@index([actionPayloadHash])
+}
+
+model AIAgentKnowledgeSource {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  agentId               String?
+  name                  String
+  description           String?               @db.Text
+  type                  AIAgentKnowledgeSourceType
+  status                AIAgentKnowledgeStatus @default(PENDING)
+  
+  // Source configuration
+  sourceConfig          Json                  @default("{}")
+  metadata              Json                  @default("{}")
+  
+  // Processing config
+  chunkSize             Int                   @default(1000)
+  chunkOverlap          Int                   @default(200)
+  embeddingModel        String                @default("text-embedding-3-small")
+  embeddingDimensions   Int                   @default(1536)
+  
+  // Retrieval config
+  topK                  Int                   @default(5)
+  similarityThreshold   Float                 @default(0.7)
+  metadataFilters       Json                  @default("{}")
+  
+  // Indexing status
+  documentCount         Int                   @default(0)
+  chunkCount            Int                   @default(0)
+  lastIndexedAt         DateTime?
+  indexingError         String?
+  
+  // Access control
+  isShared              Boolean               @default(false)
+  allowedAgentIds       String[]              @default([])
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  createdBy             String
+  updatedBy             String?
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agent                 AIAgent?              @relation("AgentKnowledgeSources", fields: [agentId], references: [id], onDelete: SetNull)
+  documents             AIAgentKnowledgeDocument[] @relation("KnowledgeSourceDocuments")
+  chunks                AIAgentKnowledgeChunk[] @relation("KnowledgeSourceChunks")
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status])
+  @@index([workspaceId, type])
+  @@index([agentId])
+}
+
+model AIAgentKnowledgeDocument {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  sourceId              String
+  
+  // Document identification
+  externalId            String?
+  title                 String
+  content               String                @db.Text
+  contentHash           String                @db.VarChar(64)
+  
+  // Metadata
+  metadata              Json                  @default("{}")
+  mimeType              String?
+  sizeBytes             Int?
+  
+  // Chunking
+  chunkCount            Int                   @default(0)
+  chunksIndexed         Int                   @default(0)
+  
+  // Status
+  status                String                @default("PENDING")
+  errorMessage          String?
+  
+  // Timing
+  indexedAt             DateTime?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  source                AIAgentKnowledgeSource @relation("KnowledgeSourceDocuments", fields: [sourceId], references: [id], onDelete: Cascade)
+  chunks                AIAgentKnowledgeChunk[] @relation("KnowledgeDocumentChunks")
+  
+  @@unique([workspaceId, id])
+  @@unique([sourceId, contentHash], map: "AIAgentKnowledgeDocument_source_contentHash_key")
+  @@index([workspaceId, status])
+  @@index([sourceId, status])
+}
+
+model AIAgentKnowledgeChunk {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  documentId            String
+  sourceId              String
+  
+  // Chunk content
+  content               String                @db.Text
+  contentHash           String                @db.VarChar(64)
+  chunkIndex            Int
+  
+  // Vector embedding (stored separately in vector DB)
+  embeddingId           String?
+  metadata              Json                  @default("{}")
+  
+  createdAt             DateTime              @default(now())
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  document              AIAgentKnowledgeDocument @relation("KnowledgeDocumentChunks", fields: [documentId], references: [id], onDelete: Cascade)
+  source                AIAgentKnowledgeSource @relation("KnowledgeSourceChunks", fields: [sourceId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, sourceId])
+  @@index([sourceId, chunkIndex])
+  @@index([documentId, chunkIndex])
+  @@index([embeddingId])
+}
+
+model AIAgentMemory {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  agentId               String?
+  type                  AIAgentMemoryType
+  
+  // Memory content
+  key                   String                @db.VarChar(256)
+  value                 Json                  @default("{}")
+  content               String?               @db.Text
+  
+  // Provenance
+  source                String
+  sourceExecutionId     String?
+  sourceUserId          String?
+  
+  // Access control
+  isShared              Boolean               @default(false)
+  allowedAgentIds       String[]              @default([])
+  visibility            String                @default("agent")
+  
+  // Lifecycle
+  expiresAt             DateTime?
+  isApproved            Boolean               @default(false)
+  approvedBy            String?
+  approvedAt            DateTime?
+  
+  // Metadata
+  tags                  String[]              @default([])
+  metadata              Json                  @default("{}")
+  accessCount           Int                   @default(0)
+  lastAccessedAt        DateTime?
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agent                 AIAgent?              @relation("AgentMemories", fields: [agentId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, agentId, type, key], map: "AIAgentMemory_agent_type_key_key")
+  @@index([workspaceId, agentId, type])
+  @@index([workspaceId, expiresAt])
+  @@index([sourceExecutionId])
+}
+
+model AIAgentSchedule {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  agentId               String
+  name                  String
+  description           String?               @db.Text
+  
+  // Schedule configuration
+  cronExpression        String
+  timezone              String                @default("UTC")
+  isEnabled             Boolean               @default(true)
+  
+  // Execution config
+  inputTemplate         Json                  @default("{}")
+  maxConcurrent         Int                   @default(1)
+  
+  // Limits
+  maxExecutionsPerDay   Int?
+  maxExecutionsPerMonth Int?
+  
+  // Status
+  lastRunAt             DateTime?
+  nextRunAt             DateTime?
+  runCount              Int                   @default(0)
+  failureCount          Int                   @default(0)
+  lastError             String?
+  
+  // Metadata
+  metadata              Json                  @default("{}")
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  createdBy             String
+  updatedBy             String?
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agent                 AIAgent               @relation("AgentSchedules", fields: [agentId], references: [id], onDelete: Cascade)
+  executions            AIAgentExecution[]    @relation("ScheduledExecution")
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, agentId, isEnabled])
+  @@index([nextRunAt, isEnabled])
+}
+
+model AIAgentTrigger {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  agentId               String
+  name                  String
+  description           String?               @db.Text
+  type                  AIAgentTriggerType
+  
+  // Trigger configuration
+  eventType             String?
+  eventFilter           Json                  @default("{}")
+  webhookSecret         String?               @db.VarChar(128)
+  n8nWorkflowId         String?
+  
+  // Execution config
+  inputTemplate         Json                  @default("{}")
+  isEnabled             Boolean               @default(true)
+  dedupeKey             String?               @db.VarChar(128)
+  
+  // Limits
+  maxExecutionsPerMinute Int                  @default(10)
+  maxExecutionsPerHour   Int                  @default(100)
+  maxExecutionsPerDay    Int                  @default(1000)
+  
+  // Status
+  lastTriggeredAt       DateTime?
+  triggerCount          Int                   @default(0)
+  failureCount          Int                   @default(0)
+  lastError             String?
+  
+  // Metadata
+  metadata              Json                  @default("{}")
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  createdBy             String
+  updatedBy             String?
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agent                 AIAgent               @relation("AgentTriggers", fields: [agentId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, agentId, isEnabled])
+  @@index([type, isEnabled])
+  @@index([eventType, isEnabled])
+  @@index([dedupeKey])
+}
+
+model AIAgentUsage {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  agentId               String?
+  
+  // Period
+  periodStart           DateTime              @db.Date
+  periodEnd             DateTime              @db.Date
+  
+  // Aggregated metrics
+  executionCount        Int                   @default(0)
+  successCount          Int                   @default(0)
+  failureCount          Int                   @default(0)
+  cancellationCount     Int                   @default(0)
+  
+  // Token usage
+  promptTokens          Int                   @default(0)
+  completionTokens      Int                   @default(0)
+  totalTokens           Int                   @default(0)
+  
+  // Cost
+  estimatedCostUsd      Decimal               @default(0) @db.Decimal(12, 6)
+  actualCostUsd         Decimal               @default(0) @db.Decimal(12, 6)
+  
+  // Tool usage
+  toolCallCount         Int                   @default(0)
+  toolSuccessCount      Int                   @default(0)
+  toolFailureCount      Int                   @default(0)
+  
+  // Latency
+  avgDurationMs         Int?
+  p50DurationMs         Int?
+  p95DurationMs         Int?
+  p99DurationMs         Int?
+  
+  // Provider breakdown
+  providerBreakdown     Json                  @default("{}")
+  modelBreakdown        Json                  @default("{}")
+  toolBreakdown         Json                  @default("{}")
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agent                 AIAgent?              @relation("AgentUsage", fields: [agentId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, agentId, periodStart], map: "AIAgentUsage_workspace_agent_period_key")
+  @@index([workspaceId, periodStart])
+}
+
+model AIAgentBudget {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  agentId               String?
+  
+  // Budget period
+  periodType            String
+  periodStart           DateTime              @db.Date
+  periodEnd             DateTime              @db.Date
+  
+  // Limits
+  tokenLimit            Int?
+  costLimitUsd          Decimal?              @db.Decimal(12, 4)
+  executionLimit        Int?
+  
+  // Current usage
+  tokensUsed            Int                   @default(0)
+  costUsedUsd           Decimal               @default(0) @db.Decimal(12, 6)
+  executionsUsed        Int                   @default(0)
+  
+  // Alerts
+  alertThresholdPercent Int                   @default(80)
+  alertSent             Boolean               @default(false)
+  alertSentAt           DateTime?
+  
+  // Enforcement
+  enforceHardLimit      Boolean               @default(true)
+  blockOnExceed         Boolean               @default(true)
+  
+  // Metadata
+  metadata              Json                  @default("{}")
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agent                 AIAgent?              @relation("AgentBudgets", fields: [agentId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, agentId, periodType, periodStart], map: "AIAgentBudget_workspace_agent_period_type_key")
+  @@index([workspaceId, agentId, periodEnd])
+  @@index([workspaceId, enforceHardLimit, periodEnd])
+}
+
+model AIAgentDelegation {
+  id                    String                @id @default(cuid())
+  workspaceId           String
+  parentExecutionId     String
+  childAgentId          String
+  parentAgentId         String
+  
+  // Delegation details
+  task                  String                @db.Text
+  input                 Json                  @default("{}")
+  output                Json?
+  
+  // Status
+  status                AIAgentDelegationStatus @default(PENDING)
+  
+  // Limits
+  maxSteps              Int                   @default(5)
+  maxDurationSeconds    Int                   @default(120)
+  maxTokens             Int                   @default(50000)
+  
+  // Execution
+  childExecutionId      String?
+  
+  // Resolution
+  resolvedAt            DateTime?
+  errorCode             String?
+  errorMessage          String?
+  
+  // Metadata
+  metadata              Json                  @default("{}")
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  parentExecution       AIAgentExecution      @relation("DelegationExecution", fields: [parentExecutionId], references: [id], onDelete: Cascade)
+  childAgent            AIAgent               @relation("DelegationChild", fields: [childAgentId], references: [id], onDelete: Cascade)
+  parentAgent           AIAgent               @relation("DelegationParent", fields: [parentAgentId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, parentExecutionId])
+  @@index([workspaceId, childAgentId, status])
+  @@index([parentAgentId, status])
+}
