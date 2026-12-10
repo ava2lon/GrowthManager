@@ -1,0 +1,162 @@
+import "server-only";
+import { db } from "@/lib/db";
+import { z } from "zod";
+
+export interface ToolSchema {
+  type: "object";
+  properties: Record<string, any>;
+  required?: string[];
+  additionalProperties?: boolean;
+}
+
+export interface ToolDefinition {
+  name: string;
+  displayName: string;
+  description: string;
+  category: "CRM" | "EMAIL" | "SOCIAL" | "ANALYTICS" | "SEO" | "N8N" | "BILLING" | "KNOWLEDGE" | "MEMORY" | "WEB" | "CUSTOM";
+  inputSchema: ToolSchema;
+  outputSchema: ToolSchema;
+  timeoutSeconds: number;
+  maxRetries: number;
+  rateLimitPerMinute?: number;
+  requiresApproval: boolean;
+  approvalRule?: any;
+  requiredPermissions: string[];
+  sensitiveAction: boolean;
+  idempotent: boolean;
+  handler: string;
+  handlerConfig: Record<string, any>;
+  tags: string[];
+  version: number;
+}
+
+export interface ToolExecutionContext {
+  workspaceId: string;
+  agentId: string;
+  executionId: string;
+  stepId?: string;
+  userId: string;
+  agentVersion: number;
+  toolPermissions: Record<string, any>;
+}
+
+export interface ToolExecutionResult {
+  success: boolean;
+  output?: any;
+  error?: string;
+  errorCode?: string;
+  durationMs: number;
+  idempotencyKey?: string;
+}
+
+export abstract class BaseTool {
+  abstract readonly definition: ToolDefinition;
+
+  async execute(input: any, context: ToolExecutionContext): Promise<ToolExecutionResult> {
+    const startTime = Date.now();
+    try {
+      const validatedInput = this.validateInput(input);
+      const output = await this.run(validatedInput, context);
+      const validatedOutput = this.validateOutput(output);
+      return {
+        success: true,
+        output: validatedOutput,
+        durationMs: Date.now() - startTime,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+        errorCode: "TOOL_EXECUTION_FAILED",
+        durationMs: Date.now() - startTime,
+      };
+    }
+  }
+
+  protected validateInput(input: any): any {
+    return input;
+  }
+
+  protected validateOutput(output: any): any {
+    return output;
+  }
+
+  protected abstract run(input: any, context: ToolExecutionContext): Promise<any>;
+
+  protected async checkPermission(context: ToolExecutionContext, permission: string): Promise<boolean> {
+    const membership = await db.workspaceMembership.findUnique({
+      where: {
+        workspaceId_userId: { workspaceId: context.workspaceId, userId: context.userId },
+      },
+      select: { role: true },
+    });
+    if (!membership) return false;
+    
+    const roleHierarchy = { OWNER: 4, ADMIN: 3, MEMBER: 2, VIEWER: 1 };
+    const requiredRole = this.definition.requiredPermissions.includes(permission) ? "MEMBER" : "VIEWER";
+    return (roleHierarchy[membership.role as keyof typeof roleHierarchy] || 0) >= (roleHierarchy[requiredRole as keyof typeof roleHierarchy] || 0);
+  }
+
+  protected generateIdempotencyKey(context: ToolExecutionContext, input: any): string {
+    const crypto = await import("crypto");
+    const hash = crypto.createHash("sha256");
+    hash.update(`${context.workspaceId}:${context.agentId}:${this.definition.name}:${JSON.stringify(input)}`);
+    return hash.digest("hex");
+  }
+}
+
+export class ToolRegistry {
+  private tools: Map<string, BaseTool> = new Map();
+  private categories: Map<string, Set<string>> = new Map();
+
+  register(tool: BaseTool): void {
+    const name = tool.definition.name;
+    if (this.tools.has(name)) {
+      throw new Error(`Tool already registered: ${name}`);
+    }
+    this.tools.set(name, tool);
+    
+    const category = tool.definition.category;
+    if (!this.categories.has(category)) {
+      this.categories.set(category, new Set());
+    }
+    this.categories.get(category)!.add(name);
+  }
+
+  unregister(name: string): void {
+    const tool = this.tools.get(name);
+    if (tool) {
+      this.categories.get(tool.definition.category)?.delete(name);
+      this.tools.delete(name);
+    }
+  }
+
+  get(name: string): BaseTool | undefined {
+    return this.tools.get(name);
+  }
+
+  getAll(): BaseTool[] {
+    return Array.from(this.tools.values());
+  }
+
+  getByCategory(category: string): BaseTool[] {
+    const names = this.categories.get(category) || new Set();
+    return Array.from(names).map(n => this.tools.get(n)!).filter(Boolean);
+  }
+
+  getEnabledForAgent(enabledToolNames: string[]): BaseTool[] {
+    return enabledToolNames
+      .map(name => this.tools.get(name))
+      .filter((t): t is BaseTool => t !== undefined && t.definition.isEnabled && t.definition.availableForAgents);
+  }
+
+  getDefinitions(): ToolDefinition[] {
+    return Array.from(this.tools.values()).map(t => t.definition);
+  }
+}
+
+export const toolRegistry = new ToolRegistry();
+
+export function getToolRegistry(): ToolRegistry {
+  return toolRegistry;
+}
