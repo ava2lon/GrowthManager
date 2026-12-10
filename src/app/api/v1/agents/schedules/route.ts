@@ -21,11 +21,11 @@ const scheduleCreateSchema = z.object({
   cronExpression: z.string().min(1).max(100),
   timezone: z.string().default("UTC"),
   isEnabled: z.boolean().default(true),
-  inputTemplate: z.record(z.any()).default({}),
+  inputTemplate: z.record(z.unknown()).default({}),
   maxConcurrent: z.number().int().min(1).max(10).default(1),
   maxExecutionsPerDay: z.number().int().min(1).optional(),
   maxExecutionsPerMonth: z.number().int().min(1).optional(),
-  metadata: z.record(z.any()).default({}),
+  metadata: z.record(z.unknown()).default({}),
 });
 
 const querySchema = z.object({

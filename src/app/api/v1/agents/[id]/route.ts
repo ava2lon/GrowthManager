@@ -7,6 +7,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { claimApiIdempotency, releaseApiIdempotencyClaim } from "@/lib/api-idempotency";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
+import type { InputJsonValue } from "@prisma/client/runtime/library";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,12 +26,12 @@ const agentUpdateSchema = z.object({
   ]).optional(),
   modelProvider: z.enum(["OPENAI", "ANTHROPIC", "GEMINI", "GROQ", "OPENROUTER", "CUSTOM"]).optional(),
   modelName: z.string().min(1).max(100).optional(),
-  modelSettings: z.record(z.any()).optional(),
-  fallbackProviders: z.array(z.any()).optional(),
+  modelSettings: z.record(z.unknown()).optional(),
+  fallbackProviders: z.array(z.unknown()).optional(),
   enabledTools: z.array(z.string()).optional(),
-  toolPermissions: z.record(z.any()).optional(),
+  toolPermissions: z.record(z.unknown()).optional(),
   knowledgeSourceIds: z.array(z.string()).optional(),
-  knowledgeSettings: z.record(z.any()).optional(),
+  knowledgeSettings: z.record(z.unknown()).optional(),
   maxSteps: z.number().int().min(1).max(50).optional(),
   maxDurationSeconds: z.number().int().min(10).max(3600).optional(),
   maxTokensPerExecution: z.number().int().min(1000).max(500000).optional(),
@@ -43,12 +44,11 @@ const agentUpdateSchema = z.object({
   scheduleTimezone: z.string().optional(),
   scheduleEnabled: z.boolean().optional(),
   requireApprovalFor: z.array(z.string()).optional(),
-  approvalPolicy: z.record(z.any()).optional(),
+  approvalPolicy: z.record(z.unknown()).optional(),
   canDelegate: z.boolean().optional(),
   maxDelegationDepth: z.number().int().min(0).max(10).optional(),
   status: z.enum(["ACTIVE", "ARCHIVED", "DISABLED"]).optional(),
   tags: z.array(z.string()).optional(),
-  metadata: z.record(z.any()).optional(),
 }).refine((data) => Object.keys(data).length > 0, { message: "At least one field must be provided" });
 
 async function getAgentWorkspaceContext() {
@@ -165,10 +165,27 @@ export async function PATCH(
     const existingAgent = await db.aIAgent.findFirst({ where: { id, workspaceId } });
     if (!existingAgent) return apiErrorResponse("NOT_FOUND", "Agent not found.", 404, requestId);
 
+    // Prepare update data with proper JSON types
+    const updateData: Record<string, any> = {
+      updatedBy: userId || "api",
+      version: { increment: 1 },
+    };
+    
+    for (const [key, value] of Object.entries(parsed.data)) {
+      if (value !== undefined) {
+        // Convert Zod records to proper JSON types
+        if (key === "modelSettings" || key === "toolPermissions" || key === "knowledgeSettings" || key === "approvalPolicy" || key === "fallbackProviders") {
+          updateData[key] = value as InputJsonValue;
+        } else {
+          updateData[key] = value;
+        }
+      }
+    }
+
     const agent = await db.$transaction(async (tx) => {
       const updated = await tx.aIAgent.update({
         where: { id },
-        data: { ...parsed.data, updatedBy: userId || "api", version: { increment: 1 } },
+        data: updateData,
       });
 
       // Create new version
@@ -184,12 +201,12 @@ export async function PATCH(
           purpose: updated.purpose,
           modelProvider: updated.modelProvider,
           modelName: updated.modelName,
-          modelSettings: updated.modelSettings,
-          fallbackProviders: updated.fallbackProviders,
+          modelSettings: updated.modelSettings as InputJsonValue,
+          fallbackProviders: updated.fallbackProviders as InputJsonValue,
           enabledTools: updated.enabledTools,
-          toolPermissions: updated.toolPermissions,
+          toolPermissions: updated.toolPermissions as InputJsonValue,
           knowledgeSourceIds: updated.knowledgeSourceIds,
-          knowledgeSettings: updated.knowledgeSettings,
+          knowledgeSettings: updated.knowledgeSettings as InputJsonValue,
           maxSteps: updated.maxSteps,
           maxDurationSeconds: updated.maxDurationSeconds,
           maxTokensPerExecution: updated.maxTokensPerExecution,
@@ -202,11 +219,11 @@ export async function PATCH(
           scheduleTimezone: updated.scheduleTimezone,
           scheduleEnabled: updated.scheduleEnabled,
           requireApprovalFor: updated.requireApprovalFor,
-          approvalPolicy: updated.approvalPolicy,
+          approvalPolicy: updated.approvalPolicy as InputJsonValue,
           canDelegate: updated.canDelegate,
           maxDelegationDepth: updated.maxDelegationDepth,
           tags: updated.tags,
-          metadata: updated.metadata,
+          metadata: updated.metadata as InputJsonValue,
           createdBy: userId || "api",
         },
       });

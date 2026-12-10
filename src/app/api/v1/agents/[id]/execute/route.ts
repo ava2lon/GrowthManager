@@ -8,7 +8,8 @@ import { claimApiIdempotency, releaseApiIdempotencyClaim } from "@/lib/api-idemp
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
 import { executeAgent, ExecutionContext } from "@/lib/ai-agents/execution/engine";
-import { initializeTools } from "@/lib/ai-agents/tools";
+import { initializeTools } from "@/lib/ai-agents/tools/index";
+import type { InputJsonValue } from "@prisma/client/runtime/library";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,10 +18,10 @@ const MAX_BODY_BYTES = 64 * 1024;
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
 
 const executeSchema = z.object({
-  input: z.record(z.any()).default({}),
+  input: z.record(z.unknown()).default({}),
   idempotencyKey: z.string().optional(),
   enabledTools: z.array(z.string()).optional(),
-  toolPermissions: z.record(z.any()).optional(),
+  toolPermissions: z.record(z.unknown()).optional(),
   stream: z.boolean().default(false),
 });
 
@@ -178,10 +179,10 @@ export async function POST(
         agentId: agent.id,
         userId: userId,
         status: "RUNNING",
-        input: parsed.data.input,
+        input: parsed.data.input as InputJsonValue,
         modelProvider: agent.modelProvider,
         modelName: agent.modelName,
-        modelSettings: agent.modelSettings,
+        modelSettings: agent.modelSettings as InputJsonValue,
         agentVersion: agent.version,
         idempotencyKey: parsed.data.idempotencyKey || undefined,
         maxSteps: agent.maxSteps,
@@ -205,8 +206,8 @@ export async function POST(
       agentVersion: agent.version,
       modelProvider: agent.modelProvider,
       modelName: agent.modelName,
-      modelSettings: agent.modelSettings,
-      input: { ...parsed.data.input, enabledTools: parsed.data.enabledTools || agent.enabledTools, toolPermissions: parsed.data.toolPermissions || agent.toolPermissions },
+      modelSettings: agent.modelSettings as Record<string, any>,
+      input: { ...parsed.data.input, enabledTools: parsed.data.enabledTools || agent.enabledTools, toolPermissions: parsed.data.toolPermissions || agent.toolPermissions } as Record<string, any>,
       maxSteps: agent.maxSteps,
       maxDurationSeconds: agent.maxDurationSeconds,
       maxTokensPerExecution: agent.maxTokensPerExecution,
@@ -226,7 +227,7 @@ export async function POST(
       where: { id: execution.id },
       data: {
         status: finalStatus,
-        output: result.finalOutput,
+        output: result.finalOutput as InputJsonValue,
         error: result.error,
         errorCode: result.errorCode,
         totalTokens: result.totalTokens.total,
@@ -240,8 +241,8 @@ export async function POST(
           type: s.type,
           name: s.name,
           status: s.status,
-          input: s.input,
-          output: s.output,
+          input: s.input as InputJsonValue,
+          output: s.output as InputJsonValue,
           error: s.error,
           errorCode: s.errorCode,
           durationMs: s.durationMs,
@@ -263,8 +264,8 @@ export async function POST(
             stepId: step.stepNumber.toString(),
             toolName: step.name,
             status: step.status === "SUCCEEDED" ? "SUCCEEDED" : "FAILED",
-            input: step.input,
-            output: step.output,
+            input: step.input as InputJsonValue,
+            output: step.output as InputJsonValue,
             error: step.error,
             errorCode: step.errorCode,
             durationMs: step.durationMs,

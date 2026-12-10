@@ -8,7 +8,7 @@ import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
 import { ApprovalService } from "@/lib/ai-agents/approvals";
 import { executeAgent, ExecutionContext } from "@/lib/ai-agents/execution/engine";
-import { initializeTools } from "@/lib/ai-agents/tools";
+import { initializeTools } from "@/lib/ai-agents/tools/index";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -135,8 +135,8 @@ export async function POST(
           agentVersion: agent.version,
           modelProvider: agent.modelProvider,
           modelName: agent.modelName,
-          modelSettings: agent.modelSettings,
-          input: execution.input,
+          modelSettings: agent.modelSettings as Record<string, any>,
+          input: execution.input as Record<string, any>,
           maxSteps: agent.maxSteps,
           maxDurationSeconds: agent.maxDurationSeconds,
           maxTokensPerExecution: agent.maxTokensPerExecution,
