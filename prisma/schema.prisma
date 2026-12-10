@@ -407,9 +407,25 @@ model Workspace {
   usageAggregations       UsageAggregation[]
   subscriptionChanges     SubscriptionChange[]
   billingWebhookEvents    BillingWebhookEvent[]
-  invoiceLineItems        InvoiceLineItem[]
+  seoProjects             SEOProject[]
+  seoProperties           SEOProperty[]
+  seoVerifications        SEOVerification[]
+  seoPages                SEOPage[]
+  seoCrawlJobs            SEOCrawlJob[]
+  seoCrawlIssues          SEOCrawlIssue[]
+  seoAudits               SEOAudit[]
+  seoKeywords             SEOKeyword[]
+  seoKeywordGroups        SEOKeywordGroup[]
+  seoKeywordObservations  SEOKeywordObservation[]
+  searchConsoleConnections SearchConsoleConnection[]
+  searchPerformanceRecords SearchPerformanceRecord[]
+  seoCompetitors          SEOCompetitor[]
+  backlinkRecords         BacklinkRecord[]
+  seoReports              SEOReport[]
+  seoSyncJobs             SEOSyncJob[]
   analyticsConfiguration  AnalyticsConfiguration?
   analyticsConsentLogs    AnalyticsConsentLog[]
+  invoiceLineItems        InvoiceLineItem[]
 }
 
 model WorkspaceApiKey {
@@ -1704,6 +1720,7 @@ model Website {
   events          WebsiteEvent[]
   identities      WebsiteIdentity[]
   analyticsConsentLogs AnalyticsConsentLog[]
+  seoProperties     SEOProperty[]
   @@unique([workspaceId, id])
   @@unique([workspaceId, domain])
   @@index([workspaceId, status, createdAt])
@@ -3922,4 +3939,653 @@ model BillingConfiguration {
 // usageAggregations       UsageAggregation[]
 // subscriptionChanges     SubscriptionChange[]
 // billingWebhookEvents    BillingWebhookEvent[]
+
+
+// ============================================
+// SEO Enums (Phase 11)
+// ============================================
+
+enum SEOProjectStatus {
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum SEOPropertyType {
+  WEBSITE
+  ANDROID_APP
+  IOS_APP
+}
+
+enum SEOVerificationMethod {
+  DNS_TXT
+  DNS_CNAME
+  HTML_FILE
+  HTML_TAG
+  GOOGLE_ANALYTICS
+  GOOGLE_TAG_MANAGER
+  SEARCH_CONSOLE
+}
+
+enum SEOVerificationStatus {
+  PENDING
+  VERIFIED
+  FAILED
+  EXPIRED
+}
+
+enum SEOCrawlStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum SEOCrawlIssueSeverity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+  INFO
+}
+
+enum SEOCrawlIssueCategory {
+  HTTP_STATUS
+  BROKEN_LINKS
+  TITLE_TAGS
+  META_DESCRIPTIONS
+  CANONICAL_URLS
+  ROBOTS_DIRECTIVES
+  SITEMAP
+  ROBOTS_TXT
+  REDIRECT_CHAINS
+  REDIRECT_LOOPS
+  DUPLICATE_CONTENT
+  MISSING_ALT_TEXT
+  HEADING_HIERARCHY
+  STRUCTURED_DATA
+  MOBILE_USABILITY
+  CORE_WEB_VITALS
+  INDEXABILITY
+  CRAWL_BUDGET
+}
+
+enum SEOAuditStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum SEOKeywordIntent {
+  INFORMATIONAL
+  NAVIGATIONAL
+  TRANSACTIONAL
+  COMMERCIAL
+  LOCAL
+}
+
+enum SearchConsolePermissionLevel {
+  OWNER
+  FULL
+  RESTRICTED
+}
+
+enum BacklinkImportStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum SEOReportType {
+  TECHNICAL_AUDIT
+  KEYWORD_RANKINGS
+  SEARCH_PERFORMANCE
+  BACKLINK_PROFILE
+  COMPETITOR_ANALYSIS
+  ON_PAGE_SEO
+  CUSTOM
+}
+
+enum SEOReportStatus {
+  PENDING
+  GENERATING
+  COMPLETED
+  FAILED
+}
+
+enum SEOSyncJobType {
+  SEARCH_CONSOLE_PERFORMANCE
+  SEARCH_CONSOLE_SITEMAPS
+  SEARCH_CONSOLE_COVERAGE
+  BING_WEBMASTER_PERFORMANCE
+  BACKLINK_IMPORT
+  KEYWORD_OBSERVATIONS
+  COMPETITOR_ANALYSIS
+  SCHEDULED_AUDIT
+}
+
+enum SEOSyncJobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+// ============================================
+// SEO Models (Phase 11)
+// ============================================
+
+model SEOProject {
+  id              String            @id @default(cuid())
+  workspaceId     String
+  name            String
+  description     String?           @db.Text
+  status          SEOProjectStatus  @default(ACTIVE)
+  defaultLanguage String            @default("en")
+  defaultCountry  String            @default("US")
+  timezone        String            @default("UTC")
+  settings        Json              @default("{}")
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  
+  workspace       Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  properties      SEOProperty[]
+  keywords        SEOKeyword[]
+  keywordGroups   SEOKeywordGroup[]
+  competitors     SEOCompetitor[]
+  audits          SEOAudit[]
+  reports         SEOReport[]
+  syncJobs        SEOSyncJob[]
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status, createdAt])
+  @@index([workspaceId, updatedAt])
+}
+
+model SEOProperty {
+  id                String              @id @default(cuid())
+  projectId         String
+  workspaceId       String
+  websiteId         String?             // Link to existing Website record
+  type              SEOPropertyType     @default(WEBSITE)
+  name              String
+  domain            String              // Root domain (e.g., example.com)
+  preferredProtocol String              @default("https")
+  preferredDomain   String?             // www or non-www preference
+  subdomain         String?             // For subdomain properties
+  pathPrefix        String?             // For path-prefix properties
+  verificationStatus SEOVerificationStatus @default(PENDING)
+  lastVerifiedAt    DateTime?
+  crawlSettings     Json                @default("{}") // crawlFrequency, maxPages, respectRobotsTxt, etc.
+  searchConsolePropertyId String?
+  bingWebmasterPropertyId String?
+  isPrimary         Boolean             @default(false)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  
+  project           SEOProject          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspace         Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  website           Website?            @relation(fields: [websiteId], references: [id], onDelete: SetNull)
+  verifications     SEOVerification[]
+  pages             SEOPage[]
+  crawlJobs         SEOCrawlJob[]
+  audits            SEOAudit[]
+  crawlIssues       SEOCrawlIssue[]
+  searchConsoleConn SearchConsoleConnection?
+  keywords          SEOKeyword[]
+  backlinks         BacklinkRecord[]
+  syncJobs          SEOSyncJob[]
+  
+  @@unique([workspaceId, id])
+  @@unique([projectId, domain, type], map: "SEOProperty_project_domain_type_key")
+  @@unique([workspaceId, domain, type], map: "SEOProperty_workspace_domain_type_key")
+  @@index([workspaceId, projectId, verificationStatus])
+  @@index([workspaceId, searchConsolePropertyId])
+  @@index([workspaceId, isPrimary])
+}
+
+model SEOVerification {
+  id            String                  @id @default(cuid())
+  propertyId    String
+  workspaceId   String
+  method        SEOVerificationMethod
+  token         String                  // Verification token/value
+  dnsRecordName String?                 // For DNS methods
+  dnsRecordType String?                 // TXT, CNAME
+  htmlFilePath  String?                 // For HTML file method
+  htmlTagContent String?                // For HTML tag method
+  status        SEOVerificationStatus   @default(PENDING)
+  verifiedAt    DateTime?
+  errorMessage  String?
+  expiresAt     DateTime?
+  attempts      Int                     @default(0)
+  lastAttemptAt DateTime?
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+  
+  property      SEOProperty             @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  workspace     Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@unique([propertyId, method], map: "SEOVerification_property_method_key")
+  @@index([workspaceId, propertyId, status])
+  @@index([propertyId, status, expiresAt])
+}
+
+model SEOPage {
+  id                 String            @id @default(cuid())
+  propertyId         String
+  workspaceId        String
+  url                String            @unique @db.VarChar(2048)
+  canonicalUrl       String?           @db.VarChar(2048)
+  title              String?           @db.VarChar(600)
+  metaDescription    String?           @db.Text
+  robotsDirectives   String[]          @default([])
+  ogTitle            String?           @db.VarChar(300)
+  ogDescription      String?           @db.Text
+  ogImage            String?           @db.VarChar(2048)
+  ogType             String?           @db.VarChar(100)
+  twitterCard        String?           @db.VarChar(50)
+  twitterTitle       String?           @db.VarChar(300)
+  twitterDescription String?           @db.Text
+  twitterImage       String?           @db.VarChar(2048)
+  structuredData     Json?             // Schema.org JSON-LD
+  headingStructure   Json?             // H1-H6 hierarchy
+  images             Json?             // Image alt text analysis
+  internalLinks      Json?             // Internal link analysis
+  wordCount          Int?
+  contentHash        String?           @db.VarChar(64) // For duplicate detection
+  lastCrawledAt      DateTime?
+  lastAuditAt        DateTime?
+  indexable          Boolean           @default(true)
+  crawlDepth         Int               @default(0)
+  httpStatus         Int?
+  responseTimeMs     Int?
+  redirectChain      Json?             // Array of redirect URLs
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  
+  property           SEOProperty       @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  workspace          Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  crawlIssues        SEOCrawlIssue[]
+  keywordMappings    SEOKeyword[]      @relation("SEOKeywordLandingPage")
+  
+  @@unique([workspaceId, id])
+  @@unique([propertyId, url], map: "SEOPage_property_url_key")
+  @@index([workspaceId, propertyId, lastCrawledAt])
+  @@index([workspaceId, propertyId, indexable])
+  @@index([workspaceId, contentHash])
+  @@index([propertyId, httpStatus])
+}
+
+model SEOCrawlJob {
+  id                 String          @id @default(cuid())
+  propertyId         String
+  workspaceId        String
+  status             SEOCrawlStatus  @default(PENDING)
+  trigger            String          @default("MANUAL") // MANUAL, SCHEDULED, API
+  sitemapUrls        String[]        @default([])
+  startUrls          String[]        @default([])
+  maxPages           Int             @default(1000)
+  maxDepth           Int             @default(10)
+  respectRobotsTxt   Boolean         @default(true)
+  crawlDelayMs       Int             @default(1000)
+  userAgent          String          @default("GrowthManagerBot/1.0")
+  allowSubdomains    Boolean         @default(false)
+  allowExternalLinks Boolean         @default(false)
+  pagesCrawled       Int             @default(0)
+  pagesQueued        Int             @default(0)
+  pagesFailed        Int             @default(0)
+  issuesFound        Int             @default(0)
+  criticalIssues     Int             @default(0)
+  highIssues         Int             @default(0)
+  mediumIssues       Int             @default(0)
+  lowIssues          Int             @default(0)
+  startedAt          DateTime?
+  completedAt        DateTime?
+  errorMessage       String?
+  idempotencyKey     String?         @db.VarChar(128)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  
+  property           SEOProperty     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  workspace          Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  issues             SEOCrawlIssue[]
+  audits             SEOAudit[]
+  
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, idempotencyKey], map: "SEOCrawlJob_workspace_idempotency_key")
+  @@index([workspaceId, propertyId, status, createdAt])
+  @@index([propertyId, status, startedAt])
+}
+
+model SEOCrawlIssue {
+  id              String                @id @default(cuid())
+  crawlJobId      String
+  propertyId      String
+  workspaceId     String
+  pageId          String?
+  url             String                @db.VarChar(2048)
+  category        SEOCrawlIssueCategory
+  severity        SEOCrawlIssueSeverity
+  title           String
+  description     String                @db.Text
+  recommendation  String?               @db.Text
+  evidence        Json?                 // Supporting data (e.g., response headers, HTML snippets)
+  affectedUrls    String[]              @default([]) // Related URLs
+  firstDetectedAt DateTime              @default(now())
+  lastDetectedAt  DateTime              @default(now())
+  resolvedAt      DateTime?
+  isResolved      Boolean               @default(false)
+  resolutionNote  String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  
+  crawlJob        SEOCrawlJob           @relation(fields: [crawlJobId], references: [id], onDelete: Cascade)
+  property        SEOProperty           @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  workspace       Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  page            SEOPage?              @relation(fields: [pageId], references: [id], onDelete: SetNull)
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, propertyId, category, severity])
+  @@index([workspaceId, propertyId, isResolved, lastDetectedAt])
+  @@index([crawlJobId, category, severity])
+  @@index([pageId, isResolved])
+}
+
+model SEOAudit {
+  id              String            @id @default(cuid())
+  projectId       String
+  propertyId      String
+  workspaceId     String
+  crawlJobId      String?
+  status          SEOAuditStatus    @default(PENDING)
+  name            String
+  description     String?           @db.Text
+  scope           Json              @default("{}") // Which checks to run
+  overallScore    Int?              // 0-100
+  criticalCount   Int               @default(0)
+  highCount       Int               @default(0)
+  mediumCount     Int               @default(0)
+  lowCount        Int               @default(0)
+  infoCount       Int               @default(0)
+  pagesAnalyzed   Int               @default(0)
+  startedAt       DateTime?
+  completedAt     DateTime?
+  errorMessage    String?
+  reportData      Json?             // Full audit report
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  
+  property        SEOProperty       @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  workspace       Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  crawlJob        SEOCrawlJob?      @relation(fields: [crawlJobId], references: [id], onDelete: SetNull)
+  project         SEOProject        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, propertyId, status, createdAt])
+  @@index([propertyId, status, completedAt])
+}
+
+model SEOKeyword {
+  id                String            @id @default(cuid())
+  projectId         String
+  workspaceId       String
+  propertyId        String?
+  groupId           String?
+  keyword           String            @db.VarChar(500)
+  normalizedKeyword String            @db.VarChar(500) // Lowercase, trimmed
+  intent            SEOKeywordIntent?
+  language          String            @default("en")
+  country           String            @default("US")
+  searchVolume      Int?
+  difficulty        Int?              // 0-100 if available
+  cpc               Int?              // Cost per click in cents
+  targetUrl         String?           @db.VarChar(2048) // Landing page
+  tags              String[]          @default([])
+  notes             String?           @db.Text
+  isTracked         Boolean           @default(true)
+  lastObservedAt    DateTime?
+  currentPosition   Int?
+  bestPosition      Int?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  
+  project           SEOProject        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspace         Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  property          SEOProperty?      @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  group             SEOKeywordGroup?  @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  observations      SEOKeywordObservation[]
+  landingPage       SEOPage?          @relation("SEOKeywordLandingPage", fields: [targetUrl], references: [url], onDelete: SetNull)
+  
+  @@unique([workspaceId, id])
+  @@unique([projectId, normalizedKeyword, language, country], map: "SEOKeyword_project_normkw_lang_country_key")
+  @@index([workspaceId, projectId, isTracked, lastObservedAt])
+  @@index([workspaceId, propertyId, isTracked])
+  @@index([workspaceId, groupId])
+  @@index([workspaceId, intent])
+  @@index([normalizedKeyword, language, country])
+}
+
+model SEOKeywordGroup {
+  id            String          @id @default(cuid())
+  projectId     String
+  workspaceId   String
+  name          String
+  description   String?         @db.Text
+  color         String?         @db.VarChar(7) // Hex color
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  
+  project       SEOProject      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspace     Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  keywords      SEOKeyword[]
+  
+  @@unique([workspaceId, id])
+  @@unique([projectId, name], map: "SEOKeywordGroup_project_name_key")
+  @@index([workspaceId, projectId, createdAt])
+}
+
+model SEOKeywordObservation {
+  id              String      @id @default(cuid())
+  keywordId       String
+  workspaceId     String
+  position        Int?
+  url             String?     @db.VarChar(2048) // Ranking URL
+  searchVolume    Int?
+  clicks          Int?
+  impressions     Int?
+  ctr             Float?
+  date            DateTime    @db.Date
+  source          String      @default("SEARCH_CONSOLE") // SEARCH_CONSOLE, BING, MANUAL, THIRD_PARTY
+  device          String?     // DESKTOP, MOBILE, TABLET
+  country         String?
+  createdAt       DateTime    @default(now())
+  
+  keyword         SEOKeyword  @relation(fields: [keywordId], references: [id], onDelete: Cascade)
+  workspace       Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@unique([keywordId, date, source, device, country], map: "SEOKeywordObservation_keyword_date_source_device_country_key")
+  @@index([workspaceId, keywordId, date])
+  @@index([workspaceId, date, source])
+  @@index([keywordId, position])
+}
+
+model SearchConsoleConnection {
+  id                    String                      @id @default(cuid())
+  propertyId            String                      @unique
+  workspaceId           String
+  googleAccountEmail    String
+  accessTokenEncrypted  String                      @db.Text
+  refreshTokenEncrypted String                      @db.Text
+  tokenExpiresAt        DateTime
+  scopes                String[]                    @default([])
+  propertyIdGoogle      String                      // Search Console property ID
+  permissionLevel       SearchConsolePermissionLevel @default(RESTRICTED)
+  isActive              Boolean                     @default(true)
+  lastSyncAt            DateTime?
+  lastSyncError         String?
+  syncEnabled           Boolean                     @default(true)
+  syncFrequencyHours    Int                         @default(24)
+  createdAt             DateTime                    @default(now())
+  updatedAt             DateTime                    @updatedAt
+  
+  property              SEOProperty                 @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  workspace             Workspace                   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  performanceRecords    SearchPerformanceRecord[]
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, isActive, syncEnabled])
+  @@index([propertyIdGoogle])
+}
+
+model SearchPerformanceRecord {
+  id                  String      @id @default(cuid())
+  connectionId        String
+  workspaceId         String
+  date                DateTime    @db.Date
+  query               String      @db.VarChar(500)
+  page                String      @db.VarChar(2048)
+  country             String      @db.VarChar(2)
+  device              String      @db.VarChar(20) // DESKTOP, MOBILE, TABLET
+  searchType          String      @db.VarChar(20) // WEB, IMAGE, VIDEO, NEWS
+  clicks              Int         @default(0)
+  impressions         Int         @default(0)
+  ctr                 Float       @default(0)
+  position            Float       @default(0)
+  createdAt           DateTime    @default(now())
+  
+  connection          SearchConsoleConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  workspace           Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@unique([connectionId, date, query, page, country, device, searchType], map: "SearchPerformanceRecord_unique_key")
+  @@index([workspaceId, connectionId, date])
+  @@index([workspaceId, date, query])
+  @@index([workspaceId, date, page])
+  @@index([connectionId, clicks])
+  @@index([connectionId, impressions])
+}
+
+model SEOCompetitor {
+  id              String      @id @default(cuid())
+  projectId       String
+  workspaceId     String
+  domain          String
+  name            String?
+  isActive        Boolean     @default(true)
+  trackedKeywords String[]    @default([])
+  lastAnalyzedAt  DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  
+  project         SEOProject  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspace       Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@unique([projectId, domain], map: "SEOCompetitor_project_domain_key")
+  @@index([workspaceId, projectId, isActive])
+}
+
+model BacklinkRecord {
+  id                String            @id @default(cuid())
+  propertyId        String
+  workspaceId       String
+  sourceUrl         String            @db.VarChar(2048)
+  targetUrl         String            @db.VarChar(2048)
+  anchorText        String?           @db.Text
+  referringDomain   String
+  targetDomain      String
+  linkType          String?           // DOFOLLOW, NOFOLLOW, UGC, SPONSORED
+  firstSeenAt       DateTime
+  lastSeenAt        DateTime
+  lostAt            DateTime?
+  status            String            @default("ACTIVE") // ACTIVE, LOST, REDIRECTED, BROKEN
+  domainAuthority   Int?              // 0-100 if available
+  pageAuthority     Int?              // 0-100 if available
+  spamScore         Int?              // 0-100 if available
+  source            String            @default("IMPORT") // IMPORT, AHREFS, SEMRUSH, MOZ, MAJESTIC, MANUAL
+  importBatchId     String?           @db.VarChar(64)
+  metadata          Json              @default("{}")
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  
+  property          SEOProperty       @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  workspace         Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@unique([propertyId, sourceUrl, targetUrl], map: "BacklinkRecord_property_source_target_key")
+  @@index([workspaceId, propertyId, referringDomain])
+  @@index([workspaceId, propertyId, targetUrl])
+  @@index([workspaceId, propertyId, status, lastSeenAt])
+  @@index([referringDomain, targetDomain])
+  @@index([importBatchId])
+}
+
+model SEOReport {
+  id              String          @id @default(cuid())
+  projectId       String
+  workspaceId     String
+  name            String
+  type            SEOReportType
+  status          SEOReportStatus @default(PENDING)
+  description     String?         @db.Text
+  config          Json            @default("{}") // Report configuration
+  filters         Json            @default("{}") // Date range, property, etc.
+  fileUrl         String?         // Download URL
+  fileSize        Int?
+  generatedAt     DateTime?
+  expiresAt       DateTime?
+  errorMessage    String?
+  scheduledCron   String?         // Cron expression for scheduled reports
+  lastSentAt      DateTime?
+  createdBy       String          // User ID
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  project         SEOProject      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  @@unique([workspaceId, id])
+  @@index([workspaceId, projectId, type, status])
+  @@index([workspaceId, createdBy, createdAt])
+  @@index([scheduledCron, status])
+}
+
+model SEOSyncJob {
+  id              String            @id @default(cuid())
+  projectId       String
+  workspaceId     String
+  propertyId      String?
+  type            SEOSyncJobType
+  status          SEOSyncJobStatus  @default(PENDING)
+  config          Json              @default("{}")
+  progress        Int               @default(0) // 0-100
+  itemsProcessed  Int               @default(0)
+  itemsTotal      Int               @default(0)
+  itemsFailed     Int               @default(0)
+  errorMessage    String?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  nextRunAt       DateTime?         // For scheduled jobs
+  cronExpression  String?           // For recurring jobs
+  idempotencyKey  String?           @db.VarChar(128)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  
+  project         SEOProject        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspace       Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  property        SEOProperty?      @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, idempotencyKey], map: "SEOSyncJob_workspace_idempotency_key")
+  @@index([workspaceId, projectId, type, status])
+  @@index([workspaceId, propertyId, status, nextRunAt])
+  @@index([status, nextRunAt])
+}
 
