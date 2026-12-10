@@ -7,7 +7,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { claimApiIdempotency, releaseApiIdempotencyClaim } from "@/lib/api-idempotency";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
-import { jsonObjectSchema } from "@/lib/ai-agents/validation";
+import { jsonObjectSchema, jsonArraySchema } from "@/lib/ai-agents/validation";
 import type { InputJsonValue } from "@prisma/client/runtime/library";
 
 export const runtime = "nodejs";
@@ -28,7 +28,7 @@ const agentUpdateSchema = z.object({
   modelProvider: z.enum(["OPENAI", "ANTHROPIC", "GEMINI", "GROQ", "OPENROUTER", "CUSTOM"]).optional(),
   modelName: z.string().min(1).max(100).optional(),
   modelSettings: jsonObjectSchema.optional(),
-  fallbackProviders: z.array(z.unknown()).optional(),
+  fallbackProviders: jsonArraySchema.optional(),
   enabledTools: z.array(z.string()).optional(),
   toolPermissions: jsonObjectSchema.optional(),
   knowledgeSourceIds: z.array(z.string()).optional(),

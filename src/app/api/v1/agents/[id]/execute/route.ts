@@ -7,9 +7,9 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { claimApiIdempotency, releaseApiIdempotencyClaim } from "@/lib/api-idempotency";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
-import { jsonObjectSchema } from "@/lib/ai-agents/validation";
 import { executeAgent, ExecutionContext } from "@/lib/ai-agents/execution/engine";
 import { initializeTools } from "@/lib/ai-agents/tools/index";
+import { jsonObjectSchema } from "@/lib/ai-agents/validation";
 import type { InputJsonValue } from "@prisma/client/runtime/library";
 
 export const runtime = "nodejs";
@@ -179,6 +179,7 @@ export async function POST(
         workspaceId,
         agentId: agent.id,
         initiatedBy: userId || "system",
+        initiationType: bearer ? "api" : "dashboard",
         status: "RUNNING",
         input: parsed.data.input as InputJsonValue,
         modelProvider: agent.modelProvider,
@@ -186,14 +187,6 @@ export async function POST(
         modelSettings: agent.modelSettings as InputJsonValue,
         agentVersion: agent.version,
         idempotencyKey: parsed.data.idempotencyKey || undefined,
-        maxSteps: agent.maxSteps,
-        maxDurationSeconds: agent.maxDurationSeconds,
-        maxTokensPerExecution: agent.maxTokensPerExecution,
-        maxToolCallsPerExecution: agent.maxToolCallsPerExecution,
-        requireApprovalFor: agent.requireApprovalFor,
-        canDelegate: agent.canDelegate,
-        maxDelegationDepth: agent.maxDelegationDepth,
-        delegationDepth: agent.delegationDepth,
       },
     });
     executionId = execution.id;
@@ -229,29 +222,33 @@ export async function POST(
       data: {
         status: finalStatus,
         output: result.finalOutput as InputJsonValue,
-        error: result.error,
+        errorMessage: result.error,
         errorCode: result.errorCode,
         totalTokens: result.totalTokens.total,
         promptTokens: result.totalTokens.prompt,
         completionTokens: result.totalTokens.completion,
-        totalCostUsd: result.totalCost,
-        durationMs: result.durationMs,
+        actualCostUsd: result.totalCost,
         completedAt: new Date(),
         steps: { createMany: { data: result.steps.map((s, i) => ({
           workspaceId,
+          executionId: execution.id,
           stepNumber: s.stepNumber,
           type: s.type,
           name: s.name,
           status: s.status,
           input: s.input as InputJsonValue,
           output: s.output as InputJsonValue,
-          error: s.error,
-          errorCode: s.errorCode,
-          durationMs: s.durationMs,
+          modelProvider: s.type === "MODEL_CALL" ? agent.modelProvider : undefined,
+          modelName: s.type === "MODEL_CALL" ? agent.modelName : undefined,
           promptTokens: s.tokens?.prompt || 0,
           completionTokens: s.tokens?.completion || 0,
           totalTokens: s.tokens?.total || 0,
-          costUsd: s.cost || 0,
+          estimatedCostUsd: s.cost || 0,
+          toolName: s.type === "TOOL_CALL" ? s.name : undefined,
+          toolCategory: s.type === "TOOL_CALL" ? "CUSTOM" : undefined,
+          toolInput: s.type === "TOOL_CALL" ? s.input as InputJsonValue : undefined,
+          toolOutput: s.type === "TOOL_CALL" ? s.output as InputJsonValue : undefined,
+          toolDurationMs: s.durationMs,
         })) }},
       },
     });
@@ -264,12 +261,13 @@ export async function POST(
             workspaceId,
             executionId: execution.id,
             stepId: step.stepNumber.toString(),
+            toolId: step.name, // Using tool name as ID for now
             toolName: step.name,
             status: step.status === "SUCCEEDED" ? "SUCCEEDED" : "FAILED",
             input: step.input as InputJsonValue,
             output: step.output as InputJsonValue,
-            error: step.error,
             errorCode: step.errorCode,
+            errorMessage: step.error,
             durationMs: step.durationMs,
           },
         });
@@ -322,7 +320,7 @@ export async function POST(
     if (idempotencyRecordId) {
       await db.apiIdempotencyRecord.updateMany({
         where: { id: idempotencyRecordId, workspaceId, status: "PROCESSING", leaseToken: idempotencyLeaseToken },
-        data: { status: "COMPLETED", responseStatus: result.success ? 200 : 500, responseBody: { data: result, request_id: requestId } },
+        data: { status: "COMPLETED", responseStatus: result.success ? 200 : 500, responseBody: { success: result.success, executionId: execution.id, request_id: requestId } },
       });
     }
 
@@ -348,7 +346,7 @@ export async function POST(
       try {
         await db.aIAgentExecution.update({
           where: { id: executionId },
-          data: { status: "FAILED", error: e instanceof Error ? e.message : "Execution failed", errorCode: "EXECUTION_ERROR", completedAt: new Date() },
+          data: { status: "FAILED", errorMessage: e instanceof Error ? e.message : "Execution failed", errorCode: "EXECUTION_ERROR", completedAt: new Date() },
         });
       } catch {}
     }

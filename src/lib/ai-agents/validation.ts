@@ -19,3 +19,6 @@ export function validateJsonValue(value: unknown): InputJsonValue {
 
 export const jsonObjectSchema = z.record(z.string(), jsonValueSchema);
 export type JsonObject = z.infer<typeof jsonObjectSchema>;
+
+export const jsonArraySchema = z.array(jsonValueSchema);
+export type JsonArray = z.infer<typeof jsonArraySchema>;

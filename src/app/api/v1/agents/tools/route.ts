@@ -7,7 +7,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
 import { jsonObjectSchema } from "@/lib/ai-agents/validation";
-import { getToolDefinitions } from "@/lib/ai-agents/tools";
+import { getToolDefinitions } from "@/lib/ai-agents/tools/index";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

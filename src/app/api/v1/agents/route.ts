@@ -8,7 +8,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { claimApiIdempotency, releaseApiIdempotencyClaim } from "@/lib/api-idempotency";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
-import { jsonObjectSchema } from "@/lib/ai-agents/validation";
+import { jsonObjectSchema, jsonArraySchema } from "@/lib/ai-agents/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +29,7 @@ const agentCreateSchema = z.object({
   modelProvider: z.enum(["OPENAI", "ANTHROPIC", "GEMINI", "GROQ", "OPENROUTER", "CUSTOM"]),
   modelName: z.string().min(1).max(100),
   modelSettings: jsonObjectSchema.default({}),
-  fallbackProviders: z.array(z.unknown()).default([]),
+  fallbackProviders: jsonArraySchema.default([]),
   enabledTools: z.array(z.string()).default([]),
   toolPermissions: jsonObjectSchema.default({}),
   knowledgeSourceIds: z.array(z.string()).default([]),
