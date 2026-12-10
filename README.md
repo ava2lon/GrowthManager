@@ -505,3 +505,151 @@ POST /api/v1/billing/plans
 ```
 
 Global plans (workspaceId: null) are created by platform admins; workspace-specific plans extend or override global plans.
+
+## Phase 11: SEO & Search Visibility Management
+
+Production-grade SEO management system integrated with GrowthManager's existing website management, content, analytics, integrations, and reporting infrastructure.
+
+### Database Models (15 models + 13 enums)
+
+| Model | Description |
+|-------|-------------|
+| `SEOProject` | Workspace-scoped SEO project container |
+| `SEOProperty` | Website/property connected to a project |
+| `SEOVerification` | Domain ownership verification records |
+| `SEOPage` | Page-level SEO data from crawls |
+| `SEOCrawlJob` | Crawl execution with config & status |
+| `SEOCrawlIssue` | Individual technical SEO issues |
+| `SEOAudit` | Completed audit with score & summary |
+| `SEOKeyword` | Tracked keyword with metadata |
+| `SEOKeywordGroup` | Keyword grouping for organization |
+| `SEOKeywordObservation` | Historical position/performance data |
+| `SearchConsoleConnection` | GSC OAuth connection & sync config |
+| `SearchPerformanceRecord` | GSC search performance data |
+| `SEOCompetitor` | Competitor domain tracking |
+| `BacklinkRecord` | Backlink profile data (imported) |
+| `SEOReport` | Generated/scheduled SEO reports |
+| `SEOSyncJob` | Background sync job tracking |
+
+### Core Libraries (`src/lib/seo/`)
+
+| File | Purpose |
+|------|---------|
+| `validation.ts` | Zod schemas, domain/keyword normalization, SSRF protection |
+| `access.ts` | Workspace-scoped authorization helpers |
+| `crawler.ts` | Production crawler: robots.txt, sitemap discovery, redirect handling, bounded concurrency |
+| `search-console.ts` | GSC OAuth flow, token refresh, performance sync |
+| `keywords.ts` | Keyword tracking, observations, opportunities |
+| `audit.ts` | Technical SEO audit engine with scoring |
+| `jobs.ts` | Background job processors with idempotency, retry policies |
+
+### API Endpoints (`/api/v1/seo/`)
+
+All endpoints enforce workspace isolation, idempotency keys, and request validation.
+
+| Endpoint | Methods | Description |
+|----------|---------|-------------|
+| `/projects` | GET, POST | List/create SEO projects |
+| `/projects/[id]` | GET, PUT, DELETE | Project CRUD |
+| `/properties` | GET, POST | List/create properties |
+| `/properties/[id]` | GET, PUT, DELETE | Property CRUD + verification |
+| `/crawl-jobs` | GET, POST | List/create crawl jobs |
+| `/crawl-jobs/[id]` | GET, DELETE | Job details/cancel |
+| `/keywords` | GET, POST | List/create keywords |
+| `/keywords/[id]` | GET, PUT, DELETE | Keyword CRUD + history |
+| `/keyword-groups` | GET, POST | Keyword group CRUD |
+| `/competitors` | GET, POST | Competitor CRUD |
+| `/search-console` | GET | List GSC connections |
+| `/search-console/[id]/sync` | POST | Trigger GSC performance sync |
+| `/backlinks` | GET, POST | List/bulk import backlinks |
+| `/reports` | GET, POST | Report CRUD + scheduling |
+| `/reports/[id]` | GET, PUT, DELETE | Report details |
+| `/audits` | GET | List audits |
+| `/audits/[id]` | GET | Audit detail with issues |
+| `/pages` | GET | Page-level SEO data with filters |
+
+### Dashboard Pages
+
+| Page | Path | Description |
+|------|------|-------------|
+| SEO Overview | `/dashboard/seo` | Stats cards, quick actions, recent projects |
+| Sites List | `/dashboard/seo/sites` | Property list with verification status |
+| Add Site | `/dashboard/seo/sites/new` | Full property creation form |
+| Audits | `/dashboard/seo/audits` | Audit list with severity breakdown |
+| Audit Detail | `/dashboard/seo/audits/[id]` | Expandable issues, crawl job info |
+| Pages | `/dashboard/seo/pages` | Page SEO data with filtering/sorting |
+| Keywords | `/dashboard/seo/keywords` | Keyword tracking with position changes |
+| Competitors | `/dashboard/seo/competitors` | Competitor management |
+| Backlinks | `/dashboard/seo/backlinks` | Backlink profile + CSV import |
+| Reports | `/dashboard/seo/reports` | Report builder with scheduling |
+| Integrations | `/dashboard/seo/integrations` | GSC connection UI |
+| Settings | `/dashboard/seo/settings` | Project/crawl/notification settings |
+
+### Cron Jobs (`/api/cron/seo/`)
+
+| Endpoint | Schedule | Purpose |
+|----------|----------|---------|
+| `scheduled-crawls` | Custom | Execute pending scheduled crawl jobs |
+| `search-console-sync` | Hourly | Sync GSC performance for due connections |
+| `keyword-sync` | Daily | Update keyword observations from GSC |
+
+### Security Controls
+
+- **SSRF Protection**: Private IP blocking (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16, ::1, fc00::/7)
+- **Redirect Validation**: Every redirect destination validated against allowlist
+- **Protocol Restriction**: HTTP/HTTPS only
+- **Crawl Budgets**: Configurable max pages, depth, delay, timeout, response size
+- **robots.txt Compliance**: Parsed and respected per domain
+- **Workspace Isolation**: Every query filtered by `workspaceId`
+- **OAuth Token Encryption**: AES-256-GCM at rest
+- **Idempotency**: All mutations use `apiIdempotencyRecord` with lease fencing
+
+### Environment Variables
+
+```env
+# Google Search Console OAuth
+GOOGLE_CLIENT_ID=""
+GOOGLE_CLIENT_SECRET=""
+NEXT_PUBLIC_APP_URL="https://growthmanager.vercel.app"
+```
+
+### API Key Scopes
+
+Added SEO scopes:
+```typescript
+"seo:read", "seo:write"
+```
+
+### Testing
+
+```bash
+# Run SEO unit tests
+npm test -- src/lib/seo
+
+# 36 tests passing (validation + crawler)
+```
+
+### Migration
+
+```bash
+# Development
+npm run db:migrate
+
+# Production
+npm run db:deploy
+```
+
+### Architecture Notes
+
+- **No Fabricated Data**: All metrics from real sources (GSC, crawls, imports)
+- **Relation Integrity**: All Prisma relations bidirectional with proper cascades
+- **Idempotent Processing**: Crawl jobs, sync jobs, imports use idempotency keys
+- **Bounded Concurrency**: Crawler respects configurable limits per workspace
+- **Auditability**: All mutations logged to `ActivityLog` with metadata
+
+### Limitations & Future Work
+
+- Bing Webmaster Tools integration: API client scaffolded, needs official API access
+- AI-assisted SEO briefs: Requires Phase 12 AI infrastructure
+- Advanced competitor gap analysis: Requires third-party data provider integration
+- Core Web Vitals: Requires CrUX API or real-user monitoring integration
