@@ -6,6 +6,7 @@ import { hasMinimumWorkspaceRole } from "@/lib/workspace-access";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
+import { jsonObjectSchema } from "@/lib/ai-agents/validation";
 import { ApprovalService } from "@/lib/ai-agents/approvals";
 import { executeAgent, ExecutionContext } from "@/lib/ai-agents/execution/engine";
 import { initializeTools } from "@/lib/ai-agents/tools/index";

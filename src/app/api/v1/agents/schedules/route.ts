@@ -7,6 +7,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { claimApiIdempotency, releaseApiIdempotencyClaim } from "@/lib/api-idempotency";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
+import { jsonObjectSchema } from "@/lib/ai-agents/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,11 +22,11 @@ const scheduleCreateSchema = z.object({
   cronExpression: z.string().min(1).max(100),
   timezone: z.string().default("UTC"),
   isEnabled: z.boolean().default(true),
-  inputTemplate: z.record(z.string(), z.unknown()).default({}),
+  inputTemplate: jsonObjectSchema.default({}),
   maxConcurrent: z.number().int().min(1).max(10).default(1),
   maxExecutionsPerDay: z.number().int().min(1).optional(),
   maxExecutionsPerMonth: z.number().int().min(1).optional(),
-  metadata: z.record(z.string(), z.unknown()).default({}),
+  metadata: jsonObjectSchema.default({}),
 });
 
 const querySchema = z.object({

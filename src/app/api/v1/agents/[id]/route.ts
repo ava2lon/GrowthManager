@@ -7,6 +7,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { claimApiIdempotency, releaseApiIdempotencyClaim } from "@/lib/api-idempotency";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
+import { jsonObjectSchema } from "@/lib/ai-agents/validation";
 import type { InputJsonValue } from "@prisma/client/runtime/library";
 
 export const runtime = "nodejs";
@@ -26,12 +27,12 @@ const agentUpdateSchema = z.object({
   ]).optional(),
   modelProvider: z.enum(["OPENAI", "ANTHROPIC", "GEMINI", "GROQ", "OPENROUTER", "CUSTOM"]).optional(),
   modelName: z.string().min(1).max(100).optional(),
-  modelSettings: z.record(z.string(), z.unknown()).optional(),
+  modelSettings: jsonObjectSchema.optional(),
   fallbackProviders: z.array(z.unknown()).optional(),
   enabledTools: z.array(z.string()).optional(),
-  toolPermissions: z.record(z.string(), z.unknown()).optional(),
+  toolPermissions: jsonObjectSchema.optional(),
   knowledgeSourceIds: z.array(z.string()).optional(),
-  knowledgeSettings: z.record(z.string(), z.unknown()).optional(),
+  knowledgeSettings: jsonObjectSchema.optional(),
   maxSteps: z.number().int().min(1).max(50).optional(),
   maxDurationSeconds: z.number().int().min(10).max(3600).optional(),
   maxTokensPerExecution: z.number().int().min(1000).max(500000).optional(),
@@ -44,7 +45,7 @@ const agentUpdateSchema = z.object({
   scheduleTimezone: z.string().optional(),
   scheduleEnabled: z.boolean().optional(),
   requireApprovalFor: z.array(z.string()).optional(),
-  approvalPolicy: z.record(z.string(), z.unknown()).optional(),
+  approvalPolicy: jsonObjectSchema.optional(),
   canDelegate: z.boolean().optional(),
   maxDelegationDepth: z.number().int().min(0).max(10).optional(),
   status: z.enum(["ACTIVE", "ARCHIVED", "DISABLED"]).optional(),

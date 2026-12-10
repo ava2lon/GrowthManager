@@ -8,6 +8,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { claimApiIdempotency, releaseApiIdempotencyClaim } from "@/lib/api-idempotency";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
+import { jsonObjectSchema } from "@/lib/ai-agents/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,15 +21,15 @@ const knowledgeSourceCreateSchema = z.object({
   description: z.string().max(2000).optional(),
   type: z.enum(["DOCUMENT", "UPLOAD", "CRM_RECORD", "WEBSITE_CONTENT", "SEO_DATA", "ANALYTICS_REPORT", "CUSTOM"]),
   agentId: z.string().optional(),
-  sourceConfig: z.record(z.string(), z.unknown()).default({}),
-  metadata: z.record(z.string(), z.unknown()).default({}),
+  sourceConfig: jsonObjectSchema.default({}),
+  metadata: jsonObjectSchema.default({}),
   chunkSize: z.number().int().min(100).max(5000).default(1000),
   chunkOverlap: z.number().int().min(0).max(1000).default(200),
   embeddingModel: z.string().default("text-embedding-3-small"),
   embeddingDimensions: z.number().int().min(256).max(8192).default(1536),
   topK: z.number().int().min(1).max(50).default(5),
   similarityThreshold: z.number().min(0).max(1).default(0.7),
-  metadataFilters: z.record(z.string(), z.unknown()).default({}),
+  metadataFilters: jsonObjectSchema.default({}),
   isShared: z.boolean().default(false),
   allowedAgentIds: z.array(z.string()).default([]),
 });

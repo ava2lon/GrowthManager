@@ -8,6 +8,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { claimApiIdempotency, releaseApiIdempotencyClaim } from "@/lib/api-idempotency";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
+import { jsonObjectSchema } from "@/lib/ai-agents/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,12 +28,12 @@ const agentCreateSchema = z.object({
   ]),
   modelProvider: z.enum(["OPENAI", "ANTHROPIC", "GEMINI", "GROQ", "OPENROUTER", "CUSTOM"]),
   modelName: z.string().min(1).max(100),
-  modelSettings: z.record(z.string(), z.unknown()).default({}),
+  modelSettings: jsonObjectSchema.default({}),
   fallbackProviders: z.array(z.unknown()).default([]),
   enabledTools: z.array(z.string()).default([]),
-  toolPermissions: z.record(z.string(), z.unknown()).default({}),
+  toolPermissions: jsonObjectSchema.default({}),
   knowledgeSourceIds: z.array(z.string()).default([]),
-  knowledgeSettings: z.record(z.string(), z.unknown()).default({}),
+  knowledgeSettings: jsonObjectSchema.default({}),
   maxSteps: z.number().int().min(1).max(50).default(10),
   maxDurationSeconds: z.number().int().min(10).max(3600).default(300),
   maxTokensPerExecution: z.number().int().min(1000).max(500000).default(100000),
@@ -45,11 +46,11 @@ const agentCreateSchema = z.object({
   scheduleTimezone: z.string().default("UTC"),
   scheduleEnabled: z.boolean().default(false),
   requireApprovalFor: z.array(z.string()).default([]),
-  approvalPolicy: z.record(z.string(), z.unknown()).default({}),
+  approvalPolicy: jsonObjectSchema.default({}),
   canDelegate: z.boolean().default(false),
   maxDelegationDepth: z.number().int().min(0).max(10).default(3),
   tags: z.array(z.string()).default([]),
-  metadata: z.record(z.string(), z.unknown()).default({}),
+  metadata: jsonObjectSchema.default({}),
 });
 
 const querySchema = z.object({

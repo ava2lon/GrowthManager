@@ -7,6 +7,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { claimApiIdempotency, releaseApiIdempotencyClaim } from "@/lib/api-idempotency";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
+import { jsonObjectSchema } from "@/lib/ai-agents/validation";
 import { executeAgent, ExecutionContext } from "@/lib/ai-agents/execution/engine";
 import { initializeTools } from "@/lib/ai-agents/tools/index";
 import type { InputJsonValue } from "@prisma/client/runtime/library";
@@ -18,10 +19,10 @@ const MAX_BODY_BYTES = 64 * 1024;
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
 
 const executeSchema = z.object({
-  input: z.record(z.string(), z.unknown()).default({}),
+  input: jsonObjectSchema.default({}),
   idempotencyKey: z.string().optional(),
   enabledTools: z.array(z.string()).optional(),
-  toolPermissions: z.record(z.string(), z.unknown()).optional(),
+  toolPermissions: jsonObjectSchema.optional(),
   stream: z.boolean().default(false),
 });
 
@@ -177,7 +178,7 @@ export async function POST(
       data: {
         workspaceId,
         agentId: agent.id,
-        userId: userId,
+        initiatedBy: userId || "system",
         status: "RUNNING",
         input: parsed.data.input as InputJsonValue,
         modelProvider: agent.modelProvider,
@@ -237,6 +238,7 @@ export async function POST(
         durationMs: result.durationMs,
         completedAt: new Date(),
         steps: { createMany: { data: result.steps.map((s, i) => ({
+          workspaceId,
           stepNumber: s.stepNumber,
           type: s.type,
           name: s.name,

@@ -7,6 +7,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { claimApiIdempotency, releaseApiIdempotencyClaim } from "@/lib/api-idempotency";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
+import { jsonObjectSchema } from "@/lib/ai-agents/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,12 +20,12 @@ const triggerCreateSchema = z.object({
   name: z.string().min(1).max(200),
   description: z.string().max(2000).optional(),
   type: z.enum(["MANUAL", "SCHEDULE", "EVENT", "WEBHOOK", "N8N_WORKFLOW"]),
-  eventConfig: z.record(z.string(), z.unknown()).default({}),
+  eventConfig: jsonObjectSchema.default({}),
   isEnabled: z.boolean().default(true),
   deduplicationKey: z.string().max(256).optional(),
   maxConcurrent: z.number().int().min(1).max(10).default(1),
-  retryPolicy: z.record(z.string(), z.unknown()).default({}),
-  metadata: z.record(z.string(), z.unknown()).default({}),
+  retryPolicy: jsonObjectSchema.default({}),
+  metadata: jsonObjectSchema.default({}),
 });
 
 const querySchema = z.object({
