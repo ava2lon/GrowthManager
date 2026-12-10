@@ -19,12 +19,12 @@ const triggerCreateSchema = z.object({
   name: z.string().min(1).max(200),
   description: z.string().max(2000).optional(),
   type: z.enum(["MANUAL", "SCHEDULE", "EVENT", "WEBHOOK", "N8N_WORKFLOW"]),
-  eventConfig: z.record(z.unknown()).default({}),
+  eventConfig: z.record(z.string(), z.unknown()).default({}),
   isEnabled: z.boolean().default(true),
   deduplicationKey: z.string().max(256).optional(),
   maxConcurrent: z.number().int().min(1).max(10).default(1),
-  retryPolicy: z.record(z.unknown()).default({}),
-  metadata: z.record(z.unknown()).default({}),
+  retryPolicy: z.record(z.string(), z.unknown()).default({}),
+  metadata: z.record(z.string(), z.unknown()).default({}),
 });
 
 const querySchema = z.object({

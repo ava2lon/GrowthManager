@@ -18,10 +18,10 @@ const MAX_BODY_BYTES = 64 * 1024;
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
 
 const executeSchema = z.object({
-  input: z.record(z.unknown()).default({}),
+  input: z.record(z.string(), z.unknown()).default({}),
   idempotencyKey: z.string().optional(),
   enabledTools: z.array(z.string()).optional(),
-  toolPermissions: z.record(z.unknown()).optional(),
+  toolPermissions: z.record(z.string(), z.unknown()).optional(),
   stream: z.boolean().default(false),
 });
 
