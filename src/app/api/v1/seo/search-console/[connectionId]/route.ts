@@ -184,7 +184,7 @@ export async function PATCH(
       return updated;
     });
 
-    if ((connection as any) === "NOT_FOUND") {
+    if (connection === "NOT_FOUND") {
       return apiErrorResponse("NOT_FOUND", "Search Console connection not found.", 404, requestId);
     }
 
