@@ -21,7 +21,7 @@ export default async function AgentDetailPage({ params }: Props) {
     where: { id, workspaceId: workspace.id },
     include: {
       _count: { select: { executions: true, knowledgeSources: true, memories: true, schedules: true, triggers: true } },
-      executions: { take: 5, orderBy: { createdAt: "desc" }, include: { _count: { select: { steps: true } } } },
+      executions: { take: 5, orderBy: { startedAt: "desc" }, include: { _count: { select: { steps: true } } } },
     },
   });
 

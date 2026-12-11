@@ -78,10 +78,10 @@ const createPlanSchema = z.object({
   maxStorageGB: z.number().int().min(0).nullable().optional(),
   maxN8NIntegrations: z.number().int().min(0).nullable().optional(),
   maxN8NExecutions: z.number().int().min(0).nullable().optional(),
-  features: z.record(z.unknown()).default({}),
+  features: z.record(z.string(), z.unknown()).default({}),
   sortOrder: z.number().int().default(0),
   isPopular: z.boolean().default(false),
-  metadata: z.record(z.unknown()).default({}),
+  metadata: z.record(z.string(), z.unknown()).default({}),
 });
 
 export async function POST(request: Request) {

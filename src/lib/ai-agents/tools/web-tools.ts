@@ -2,7 +2,7 @@ import "server-only";
 import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
 
 const fetchUrlInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     url: { type: "string", format: "uri" },
     method: { type: "string", enum: ["GET", "POST", "PUT", "PATCH", "DELETE"], default: "GET" },
@@ -23,7 +23,7 @@ export class FetchUrlTool extends BaseTool {
     category: "WEB" as const,
     inputSchema: fetchUrlInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         status: { type: "number" },
         statusText: { type: "string" },
@@ -105,7 +105,7 @@ export class FetchUrlTool extends BaseTool {
 }
 
 const searchWebInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     query: { type: "string" },
     engine: { type: "string", enum: ["google", "bing", "duckduckgo"], default: "google" },
@@ -124,12 +124,12 @@ export class SearchWebTool extends BaseTool {
     category: "WEB" as const,
     inputSchema: searchWebInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         results: {
           type: "array",
           items: {
-            type: "object",
+            type: "object" as const,
             properties: {
               title: { type: "string" },
               url: { type: "string" },

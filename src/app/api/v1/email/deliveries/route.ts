@@ -51,7 +51,7 @@ export async function GET(request: Request) {
     const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get("limit") || "20")));
 
     // Build date filter
-    const dateFilter: Record<string, unknown> = {};
+    const dateFilter: { createdAt?: { gte?: Date; lte?: Date } } = {};
     if (startDate || endDate) {
       dateFilter.createdAt = {};
       if (startDate) dateFilter.createdAt.gte = startDate;

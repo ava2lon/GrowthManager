@@ -2,7 +2,6 @@
 
 import {useEffect, useState} from "react";
 import Link from "next/link";
-import {DashboardShell} from "@/components/dashboard-shell";
 import {Plus, Search, Globe, CheckCircle, AlertCircle, Clock, MoreHorizontal, Edit, Trash2, Play, Pause} from "lucide-react";
 
 interface SEOProperty {
@@ -93,8 +92,7 @@ export default function SEOSitesPage() {
 
   if (loading) {
     return (
-      <DashboardShell title="SEO Sites" description="Manage your SEO properties and websites">
-        <div className="space-y-4">
+      <div className="space-y-4">
           {[1, 2, 3].map((i) => (
             <div key={i} className="rounded-lg border bg-card p-4 animate-pulse">
               <div className="h-4 w-1/4 bg-muted rounded mb-2"></div>
@@ -102,23 +100,19 @@ export default function SEOSitesPage() {
             </div>
           ))}
         </div>
-      </DashboardShell>
     );
   }
 
   if (error) {
     return (
-      <DashboardShell title="SEO Sites" description="Manage your SEO properties and websites">
-        <div className="rounded-lg border bg-destructive/10 p-6 text-destructive">
+      <div className="rounded-lg border bg-destructive/10 p-6 text-destructive">
           <p>Error loading sites: {error}</p>
         </div>
-      </DashboardShell>
     );
   }
 
   return (
-    <DashboardShell title="SEO Sites" description="Manage your SEO properties and websites">
-      <div className="space-y-6">
+    <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-xl font-semibold">Properties</h2>
@@ -210,6 +204,5 @@ export default function SEOSitesPage() {
           </div>
         )}
       </div>
-    </DashboardShell>
   );
 }

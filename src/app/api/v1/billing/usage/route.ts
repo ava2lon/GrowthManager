@@ -50,7 +50,7 @@ const recordUsageSchema = z.object({
   referenceId: z.string().optional(),
   referenceType: z.string().optional(),
   idempotencyKey: z.string().min(8).max(128),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function POST(request: Request) {

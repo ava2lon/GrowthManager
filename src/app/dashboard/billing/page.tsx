@@ -1,4 +1,4 @@
-import {CreditCard, FileText, BarChart3, Settings, ArrowRight, AlertTriangle, CheckCircle, Clock, XCircle} from "lucide-react";
+import {CreditCard, FileText, BarChart3, Settings, ArrowRight, AlertTriangle, CheckCircle, Clock, XCircle, Building} from "lucide-react";
 import Link from "next/link";
 import {requireWorkspaceContext} from "@/lib/workspace";
 import {db} from "@/lib/db";
@@ -173,8 +173,8 @@ export default async function BillingDashboardPage() {
                   <div className="w-48">
                     <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
                       <div 
-                        className={`h-full rounded-full transition-all ${u.overage ? "bg-red-500" : "bg-indigo-500"}`}
-                        style={{width: `${Math.min(100, (u.used / u.limit) * 100)}%`}}
+                        className={`h-full rounded-full transition-all ${u.limit && u.used > u.limit ? "bg-red-500" : "bg-indigo-500"}`}
+                        style={{width: `${Math.min(100, (u.used / (u.limit || 1)) * 100)}%`}}
                       />
                     </div>
                   </div>

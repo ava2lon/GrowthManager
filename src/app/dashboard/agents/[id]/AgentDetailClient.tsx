@@ -11,6 +11,17 @@ interface AgentDetailClientProps {
   workspaceId: string;
 }
 
+function getExecutionStatusColor(status: string): string {
+  switch (status) {
+    case "SUCCEEDED": return "bg-emerald-50 text-emerald-700";
+    case "FAILED": return "bg-red-50 text-red-700";
+    case "RUNNING": return "bg-blue-50 text-blue-700";
+    case "WAITING_APPROVAL": return "bg-amber-50 text-amber-700";
+    case "CANCELLED": return "bg-slate-50 text-slate-700";
+    default: return "bg-slate-50 text-slate-700";
+  }
+}
+
 export default function AgentDetailClient({ agent, canManage, workspaceId }: AgentDetailClientProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState("overview");
@@ -58,17 +69,6 @@ export default function AgentDetailClient({ agent, canManage, workspaceId }: Age
       case "ACTIVE": return "bg-emerald-50 text-emerald-700";
       case "ARCHIVED": return "bg-slate-50 text-slate-700";
       case "DISABLED": return "bg-amber-50 text-amber-700";
-      default: return "bg-slate-50 text-slate-700";
-    }
-  };
-
-  const getExecutionStatusColor = (status: string) => {
-    switch (status) {
-      case "SUCCEEDED": return "bg-emerald-50 text-emerald-700";
-      case "FAILED": return "bg-red-50 text-red-700";
-      case "RUNNING": return "bg-blue-50 text-blue-700";
-      case "WAITING_APPROVAL": return "bg-amber-50 text-amber-700";
-      case "CANCELLED": return "bg-slate-50 text-slate-700";
       default: return "bg-slate-50 text-slate-700";
     }
   };

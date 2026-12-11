@@ -1,7 +1,7 @@
 import { Prisma, ReportFormat, ReportStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { calculateRevenueMetrics, getRevenueByChannel, getRevenueByCampaign } from "./revenue";
-import { Decimal } from "@prisma/client/runtime/library";
+
 
 export interface ReportConfig {
   reportType: string;

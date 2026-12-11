@@ -52,6 +52,7 @@ export default async function SubscriptionPage() {
 
   const {status, subscription} = data;
   const plan = subscription!.billingPlan;
+  const currentStatus = status?.status || "UNKNOWN";
 
   const statusColors: Record<string, string> = {
     ACTIVE: "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -92,9 +93,9 @@ export default async function SubscriptionPage() {
               <h2 className="text-xl font-bold text-slate-900">{plan.name}</h2>
               <p className="mt-1 text-sm text-slate-500">{status.billingInterval} billing • {plan.currency}</p>
               <div className="mt-2 flex items-center gap-2">
-                <span className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${statusColors[status.status] || "bg-slate-50 text-slate-700 border-slate-200"}`}>
-                  {statusIcons[status.status] || null}
-                  {status.status}
+                <span className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${statusColors[currentStatus] || "bg-slate-50 text-slate-700 border-slate-200"}`}>
+                  {statusIcons[currentStatus] || null}
+                  {currentStatus}
                 </span>
                 {status.cancelAtPeriodEnd && (
                   <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">

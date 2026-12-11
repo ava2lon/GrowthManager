@@ -4,7 +4,7 @@ import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
 import { z } from "zod";
 
 const searchContactsInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     query: { type: "string", description: "Search query (name, email, company)" },
     limit: { type: "number", minimum: 1, maximum: 100, default: 20 },
@@ -17,12 +17,12 @@ const searchContactsInputSchema = {
 };
 
 const searchContactsOutputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     contacts: {
       type: "array",
       items: {
-        type: "object",
+        type: "object" as const,
         properties: {
           id: { type: "string" },
           type: { type: "string" },
@@ -100,9 +100,8 @@ export class SearchContactsTool extends BaseTool {
           lastName: true,
           email: true,
           phone: true,
-          company: true,
-          title: true,
-          status: true,
+          companyName: true,
+          jobTitle: true,
           tags: true,
           createdAt: true,
           updatedAt: true,
@@ -120,7 +119,7 @@ export class SearchContactsTool extends BaseTool {
 }
 
 const createContactInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     type: { type: "string", enum: ["PERSON", "COMPANY"], default: "PERSON" },
     firstName: { type: "string" },
@@ -138,7 +137,7 @@ const createContactInputSchema = {
 };
 
 const createContactOutputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     id: { type: "string" },
     type: { type: "string" },
@@ -194,12 +193,9 @@ export class CreateContactTool extends BaseTool {
         lastName: input.lastName || "",
         email: input.email,
         phone: input.phone,
-        company: input.company,
-        title: input.title,
-        status: input.status || "NEW",
-        tags: input.tags || [],
-        customFields: input.customFields || {},
-        createdBy: context.userId,
+        companyName: input.companyName,
+        jobTitle: input.title,
+        createdById: context.userId,
       },
     });
 
@@ -219,7 +215,7 @@ export class CreateContactTool extends BaseTool {
 }
 
 const updateContactInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     contactId: { type: "string" },
     firstName: { type: "string" },
@@ -301,7 +297,7 @@ export class UpdateContactTool extends BaseTool {
 }
 
 const getLeadsInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     status: { type: "string", enum: ["NEW", "CONTACTED", "QUALIFIED", "UNQUALIFIED", "CONVERTED", "LOST"] },
     sourceId: { type: "string" },
@@ -314,12 +310,12 @@ const getLeadsInputSchema = {
 };
 
 const getLeadsOutputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     leads: {
       type: "array",
       items: {
-        type: "object",
+        type: "object" as const,
         properties: {
           id: { type: "string" },
           contactId: { type: "string" },
@@ -330,7 +326,7 @@ const getLeadsOutputSchema = {
           createdAt: { type: "string" },
           updatedAt: { type: "string" },
           contact: {
-            type: "object",
+            type: "object" as const,
             properties: {
               firstName: { type: "string" },
               lastName: { type: "string" },
@@ -384,7 +380,7 @@ export class GetLeadsTool extends BaseTool {
         orderBy: { createdAt: "desc" },
         include: {
           contact: {
-            select: { firstName: true, lastName: true, email: true, company: true },
+            select: { firstName: true, lastName: true, email: true, companyName: true },
           },
         },
       }),
@@ -400,7 +396,7 @@ export class GetLeadsTool extends BaseTool {
 }
 
 const updateLeadStatusInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     leadId: { type: "string" },
     status: { type: "string", enum: ["NEW", "CONTACTED", "QUALIFIED", "UNQUALIFIED", "CONVERTED", "LOST"] },
@@ -418,7 +414,7 @@ export class UpdateLeadStatusTool extends BaseTool {
     category: "CRM" as const,
     inputSchema: updateLeadStatusInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         id: { type: "string" },
         status: { type: "string" },
@@ -453,7 +449,7 @@ export class UpdateLeadStatusTool extends BaseTool {
       where: { id: leadId },
       data: {
         status,
-        updatedBy: context.userId,
+        updatedById: context.userId,
       },
     });
 
@@ -464,9 +460,8 @@ export class UpdateLeadStatusTool extends BaseTool {
           leadId,
           userId: context.userId,
           type: "NOTE",
-          status: "COMPLETED",
-          subject: "Status Update",
-          body: notes,
+          title: "Status Update",
+          description: notes,
           metadata: { previousStatus: lead.status, newStatus: status, agentId: context.agentId },
         },
       });
@@ -488,7 +483,7 @@ export class UpdateLeadStatusTool extends BaseTool {
 }
 
 const createTaskInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     title: { type: "string" },
     description: { type: "string" },
@@ -511,7 +506,7 @@ export class CreateTaskTool extends BaseTool {
     category: "CRM" as const,
     inputSchema: createTaskInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         id: { type: "string" },
         title: { type: "string" },
@@ -544,12 +539,12 @@ export class CreateTaskTool extends BaseTool {
         title,
         description,
         priority,
-        dueDate: dueDate ? new Date(dueDate) : null,
+        dueAt: dueDate ? new Date(dueDate) : null,
         contactId,
         leadId,
         dealId,
-        assignedTo: assignedTo || context.userId,
-        createdBy: context.userId,
+        assignedToId: assignedTo || context.userId,
+        createdById: context.userId,
         status: "PENDING",
       },
     });
@@ -570,7 +565,7 @@ export class CreateTaskTool extends BaseTool {
 }
 
 const recordActivityInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     type: { type: "string", enum: ["NOTE", "TASK", "CALL", "MEETING", "EMAIL", "FOLLOW_UP", "DEMO", "PROPOSAL_SENT", "CONTRACT_SENT"] },
     subject: { type: "string" },
@@ -593,7 +588,7 @@ export class RecordActivityTool extends BaseTool {
     category: "CRM" as const,
     inputSchema: recordActivityInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         id: { type: "string" },
         type: { type: "string" },
@@ -616,20 +611,16 @@ export class RecordActivityTool extends BaseTool {
   };
 
   protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { type, subject, body, contactId, leadId, dealId, status = "COMPLETED", dueDate } = input;
+    const { type, title, description, leadId } = input;
     
     const activity = await db.leadActivity.create({
       data: {
         workspaceId: context.workspaceId,
         type,
-        subject,
-        body,
-        contactId,
+        title,
+        description,
         leadId,
-        dealId,
         userId: context.userId,
-        status,
-        dueDate: dueDate ? new Date(dueDate) : null,
         metadata: { agentId: context.agentId },
       },
     });

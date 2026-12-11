@@ -1,4 +1,4 @@
-import {CreditCard, BankBuilding, Smartphone, Plus, Trash2, Check, MoreHorizontal} from "lucide-react";
+import {CreditCard, Building, Smartphone, Plus, Trash2, Check, MoreHorizontal} from "lucide-react";
 import {requireWorkspaceContext} from "@/lib/workspace";
 import {db} from "@/lib/db";
 import {getSubscriptionStatus} from "@/lib/billing/billing-service";
@@ -7,10 +7,10 @@ export const dynamic = "force-dynamic";
 
 const methodIcons: Record<string, React.ReactNode> = {
   CARD: <CreditCard className="w-5 h-5" />,
-  BANK_TRANSFER: <BankBuilding className="w-5 h-5" />,
+  BANK_TRANSFER: <Building className="w-5 h-5" />,
   MOBILE_MONEY: <Smartphone className="w-5 h-5" />,
   USSD: <Smartphone className="w-5 h-5" />,
-  BANK_ACCOUNT: <BankBuilding className="w-5 h-5" />,
+  BANK_ACCOUNT: <Building className="w-5 h-5" />,
   WALLET: <CreditCard className="w-5 h-5" />,
   OTHER: <CreditCard className="w-5 h-5" />,
 };

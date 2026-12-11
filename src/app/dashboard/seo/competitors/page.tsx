@@ -2,7 +2,6 @@
 
 import {useEffect, useState} from "react";
 import Link from "next/link";
-import {DashboardShell} from "@/components/dashboard-shell";
 import {Plus, Search, Globe, Target, Loader2, AlertCircle, CheckCircle, Trash2, Edit} from "lucide-react";
 
 interface SEOCompetitor {
@@ -98,8 +97,7 @@ export default function SEOCompetitorsPage() {
 
   if (loading) {
     return (
-      <DashboardShell title="Competitors" description="Track and analyze competitor SEO performance">
-        <div className="space-y-4">
+      <div className="space-y-4">
           {[1, 2, 3].map((i) => (
             <div key={i} className="rounded-lg border bg-card p-4 animate-pulse">
               <div className="h-4 w-1/4 bg-muted rounded mb-2"></div>
@@ -107,23 +105,19 @@ export default function SEOCompetitorsPage() {
             </div>
           ))}
         </div>
-      </DashboardShell>
     );
   }
 
   if (error) {
     return (
-      <DashboardShell title="Competitors" description="Track and analyze competitor SEO performance">
-        <div className="rounded-lg border bg-destructive/10 p-6 text-destructive">
+      <div className="rounded-lg border bg-destructive/10 p-6 text-destructive">
           <p>Error loading competitors: {error}</p>
         </div>
-      </DashboardShell>
     );
   }
 
   return (
-    <DashboardShell title="Competitors" description="Track and analyze competitor SEO performance">
-      <div className="space-y-6">
+    <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-xl font-semibold">Competitors</h2>
@@ -301,6 +295,5 @@ export default function SEOCompetitorsPage() {
           </div>
         )}
       </div>
-    </DashboardShell>
   );
 }

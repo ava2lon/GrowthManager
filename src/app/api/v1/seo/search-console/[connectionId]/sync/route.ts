@@ -30,6 +30,7 @@ export async function POST(
 
     const connection = await db.searchConsoleConnection.findFirst({
       where: {id: connectionId, workspaceId},
+      include: {property: true},
     });
 
     if (!connection) {
@@ -43,13 +44,29 @@ export async function POST(
         workspaceId,
         propertyId: connection.propertyId,
         type: "SEARCH_CONSOLE_PERFORMANCE",
-        status: "IN_PROGRESS",
+        status: "RUNNING",
         config: {connectionId},
+        startedAt: new Date(),
       },
     });
 
-    // Process asynchronously
-    syncSearchConsolePerformance(connectionId, syncJob.id).catch(console.error);
+    // Process asynchronously - sync last 30 days
+    const endDate = new Date();
+    const startDate = new Date(endDate.getTime() - 30 * 24 * 60 * 60 * 1000);
+    syncSearchConsolePerformance(connection.propertyId, startDate, endDate)
+      .then(() => {
+        return db.sEOSyncJob.update({
+          where: {id: syncJob.id},
+          data: {status: "COMPLETED", completedAt: new Date(), progress: 100},
+        });
+      })
+      .catch((err) => {
+        console.error(err);
+        return db.sEOSyncJob.update({
+          where: {id: syncJob.id},
+          data: {status: "FAILED", completedAt: new Date(), errorMessage: err instanceof Error ? err.message : "Sync failed"},
+        });
+      });
 
     return NextResponse.json(
       {data: {syncJobId: syncJob.id, status: "started"}, request_id: requestId},

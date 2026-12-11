@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
 
 const readMemoryInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     key: { type: "string" },
     type: { type: "string", enum: ["SHORT_TERM", "LONG_TERM", "APPROVED_FACT", "USER_PREFERENCE"] },
@@ -21,7 +21,7 @@ export class ReadMemoryTool extends BaseTool {
     category: "MEMORY" as const,
     inputSchema: readMemoryInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         key: { type: "string" },
         value: { type: "object" },
@@ -81,7 +81,7 @@ export class ReadMemoryTool extends BaseTool {
 }
 
 const writeMemoryInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     key: { type: "string" },
     value: { type: "object" },
@@ -105,7 +105,7 @@ export class WriteMemoryTool extends BaseTool {
     category: "MEMORY" as const,
     inputSchema: writeMemoryInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         id: { type: "string" },
         key: { type: "string" },
@@ -183,7 +183,7 @@ export class WriteMemoryTool extends BaseTool {
 }
 
 const deleteMemoryInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     key: { type: "string" },
     type: { type: "string", enum: ["SHORT_TERM", "LONG_TERM", "APPROVED_FACT", "USER_PREFERENCE"] },
@@ -201,7 +201,7 @@ export class DeleteMemoryTool extends BaseTool {
     category: "MEMORY" as const,
     inputSchema: deleteMemoryInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         deleted: { type: "boolean" },
         key: { type: "string" },
@@ -245,7 +245,7 @@ export class DeleteMemoryTool extends BaseTool {
 }
 
 const listMemoryInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     type: { type: "string", enum: ["SHORT_TERM", "LONG_TERM", "APPROVED_FACT", "USER_PREFERENCE"] },
     agentId: { type: "string" },
@@ -265,12 +265,12 @@ export class ListMemoryTool extends BaseTool {
     category: "MEMORY" as const,
     inputSchema: listMemoryInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         memories: {
           type: "array",
           items: {
-            type: "object",
+            type: "object" as const,
             properties: {
               id: { type: "string" },
               key: { type: "string" },

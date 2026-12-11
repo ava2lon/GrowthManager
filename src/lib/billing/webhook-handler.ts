@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import "server-only";
 import {db} from "@/lib/db";
 import {getProvider} from "@/lib/billing/providers";
@@ -5,10 +6,12 @@ import {
   PaymentProvider,
   SubscriptionStatus,
   TransactionStatus,
+} from "@/lib/billing/providers/types";
+import {
   InvoiceStatus,
   WebhookEventType,
   WebhookProcessingStatus,
-} from "@/lib/billing/providers/types";
+} from "@prisma/client";
 
 interface ProcessedWebhookResult {
   success: boolean;
@@ -66,7 +69,7 @@ export async function processPaystackWebhook(
   if (!wsId) {
     const customerCode = (payload as any)?.data?.customer?.customer_code;
     if (customerCode) {
-      wsId = await findWorkspaceByProviderCustomerId("PAYSTACK", customerCode);
+      wsId = await findWorkspaceByProviderCustomerId("PAYSTACK", customerCode) ?? null;
     }
   }
 
@@ -157,7 +160,7 @@ export async function processFlutterwaveWebhook(
   if (!wsId) {
     const customerId = (payload as any)?.data?.customer?.id || (payload as any)?.data?.customer_id;
     if (customerId) {
-      wsId = await findWorkspaceByProviderCustomerId("FLUTTERWAVE", customerId.toString());
+      wsId = await findWorkspaceByProviderCustomerId("FLUTTERWAVE", customerId.toString()) ?? null;
     }
   }
 
@@ -244,7 +247,7 @@ export async function processStripeWebhook(
   if (!wsId) {
     const customerId = (payload as any)?.data?.object?.customer;
     if (customerId) {
-      wsId = await findWorkspaceByProviderCustomerId("STRIPE", customerId.toString());
+      wsId = await findWorkspaceByProviderCustomerId("STRIPE", customerId.toString()) ?? null;
     }
   }
 
@@ -342,29 +345,38 @@ async function handlePaystackPaymentSuccess(
   const planCode = eventData.plan?.plan_code;
 
   // Find or create transaction
-  const transaction = await db.paymentTransaction.upsert({
-    where: {provider_transactionId: {provider: "PAYSTACK", providerTransactionId: reference}},
-    create: {
-      workspaceId,
-      subscriptionId: (await findSubscriptionByProviderId("PAYSTACK", planCode!))?.id,
-      customerId: (await db.billingCustomer.findFirst({
-        where: {workspaceId, providerCustomerId: customerCode},
-      }))?.id,
-      provider: "PAYSTACK",
-      providerTransactionId: reference,
-      type: "CHARGE",
-      status: "SUCCESS",
-      amountCents: eventData.amount,
-      currency,
-      processedAt: new Date(eventData.paid_at),
-      metadata: eventData.metadata,
-    },
-    update: {
-      status: "SUCCESS",
-      processedAt: new Date(eventData.paid_at),
-      amountCents: eventData.amount,
-    },
+  // Find or create transaction
+  const existingTransaction = await db.paymentTransaction.findFirst({
+    where: { workspaceId, provider: "PAYSTACK", providerTransactionId: reference },
   });
+  let transaction;
+  if (existingTransaction) {
+    transaction = await db.paymentTransaction.update({
+      where: { id: existingTransaction.id },
+      data: {
+        status: "SUCCESS",
+        processedAt: new Date(eventData.paid_at),
+        amountCents: Number(eventData.amount) || 0,
+      },
+    });
+  } else {
+    transaction = await db.paymentTransaction.create({
+      data: {
+        workspaceId,
+        subscriptionId: (await findSubscriptionByProviderId("PAYSTACK", planCode!))?.id,
+        customerId: ((await db.billingCustomer.findFirst({ where: { workspaceId, providerCustomerId: customerCode } }))?.id) as string,
+        provider: "PAYSTACK",
+        providerTransactionId: reference,
+        customerId: "",
+        type: "CHARGE",
+        status: "SUCCESS",
+        amountCents: Number(eventData.amount) || 0,
+        currency,
+        processedAt: new Date(eventData.paid_at),
+        metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
+      },
+    });
+  }
 
   // Update webhook event with references
   await db.billingWebhookEvent.update({
@@ -416,30 +428,37 @@ async function handlePaystackPaymentFailed(
   const customerCode = eventData.customer.customer_code;
   const planCode = eventData.plan?.plan_code;
 
-  await db.paymentTransaction.upsert({
-    where: {provider_transactionId: {provider: "PAYSTACK", providerTransactionId: reference}},
-    create: {
-      workspaceId,
-      subscriptionId: (await findSubscriptionByProviderId("PAYSTACK", planCode!))?.id,
-      customerId: (await db.billingCustomer.findFirst({
-        where: {workspaceId, providerCustomerId: customerCode},
-      }))?.id,
-      provider: "PAYSTACK",
-      providerTransactionId: reference,
-      type: "CHARGE",
-      status: "FAILED",
-      amountCents: eventData.amount,
-      currency: eventData.currency,
-      failedAt: new Date(),
-      failureReason: "Payment failed",
-      metadata: eventData.metadata,
-    },
-    update: {
-      status: "FAILED",
-      failedAt: new Date(),
-      failureReason: "Payment failed",
-    },
+  const existingTx1 = await db.paymentTransaction.findFirst({
+    where: { workspaceId, provider: "PAYSTACK", providerTransactionId: reference },
   });
+  if (existingTx1) {
+    await db.paymentTransaction.update({
+      where: { id: existingTx1.id },
+      data: {
+        status: "FAILED",
+        failedAt: new Date(),
+        failureReason: "Payment failed",
+      },
+    });
+  } else {
+    await db.paymentTransaction.create({
+      data: {
+        workspaceId,
+        subscriptionId: (await findSubscriptionByProviderId("PAYSTACK", planCode!))?.id,
+        customerId: ((await db.billingCustomer.findFirst({ where: { workspaceId, providerCustomerId: customerCode } }))?.id) as string,
+        provider: "PAYSTACK",
+        providerTransactionId: reference,
+        customerId: "",
+        type: "CHARGE",
+        status: "FAILED",
+        amountCents: Number(eventData.amount) || 0,
+        currency: (eventData.currency as string) || "USD",
+        failedAt: new Date(),
+        failureReason: "Payment failed",
+        metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
+      },
+    });
+  }
 
   // Update subscription to past_due if it's a subscription payment
   if (planCode) {
@@ -559,26 +578,35 @@ async function handlePaystackRefundProcessed(
   const reference = eventData.reference;
   const amount = eventData.amount / 100;
 
-  await db.paymentTransaction.upsert({
-    where: {provider_transactionId: {provider: "PAYSTACK", providerTransactionId: reference}},
-    create: {
-      workspaceId,
-      provider: "PAYSTACK",
-      providerTransactionId: reference,
-      type: "REFUND",
-      status: "REFUNDED",
-      amountCents: eventData.amount,
-      currency: eventData.currency,
-      processedAt: new Date(),
-      amountRefundedCents: eventData.amount,
-      metadata: eventData.metadata,
-    },
-    update: {
-      status: "REFUNDED",
-      amountRefundedCents: eventData.amount,
-      refundedAt: new Date(),
-    },
+  const existingTx2 = await db.paymentTransaction.findFirst({
+    where: { workspaceId, provider: "PAYSTACK", providerTransactionId: reference },
   });
+  if (existingTx2) {
+    await db.paymentTransaction.update({
+      where: { id: existingTx2.id },
+      data: {
+        status: "REFUNDED",
+        amountRefundedCents: Number(eventData.amount) || 0,
+        refundedAt: new Date(),
+      },
+    });
+  } else {
+    await db.paymentTransaction.create({
+      data: {
+        customerId: "",
+        workspaceId,
+        provider: "PAYSTACK",
+        providerTransactionId: reference,
+        type: "REFUND",
+        status: "REFUNDED",
+        amountCents: Number(eventData.amount) || 0,
+        currency: (eventData.currency as string) || "USD",
+        processedAt: new Date(),
+        amountRefundedCents: Number(eventData.amount) || 0,
+        metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
+      },
+    });
+  }
 }
 
 // Flutterwave event handlers
@@ -594,29 +622,37 @@ async function handleFlutterwavePaymentSuccess(
   const customerId = eventData.customer.id;
   const planId = eventData.payment_plan;
 
-  const transaction = await db.paymentTransaction.upsert({
-    where: {provider_transactionId: {provider: "FLUTTERWAVE", providerTransactionId: flwRef}},
-    create: {
-      workspaceId,
-      subscriptionId: planId ? (await findSubscriptionByProviderId("FLUTTERWAVE", planId.toString()))?.id : undefined,
-      customerId: (await db.billingCustomer.findFirst({
-        where: {workspaceId, providerCustomerId: customerId.toString()},
-      }))?.id,
-      provider: "FLUTTERWAVE",
-      providerTransactionId: flwRef,
-      type: "CHARGE",
-      status: "SUCCESS",
-      amountCents: eventData.amount,
-      currency,
-      processedAt: new Date(eventData.created_at),
-      metadata: eventData.meta,
-    },
-    update: {
-      status: "SUCCESS",
-      processedAt: new Date(eventData.created_at),
-      amountCents: eventData.amount,
-    },
+  const existingTx3 = await db.paymentTransaction.findFirst({
+    where: { workspaceId, provider: "FLUTTERWAVE", providerTransactionId: flwRef },
   });
+  let transaction;
+  if (existingTx3) {
+    transaction = await db.paymentTransaction.update({
+      where: { id: existingTx3.id },
+      data: {
+        status: "SUCCESS",
+        processedAt: new Date(eventData.created_at),
+        amountCents: Number(eventData.amount) || 0,
+      },
+    });
+  } else {
+    transaction = await db.paymentTransaction.create({
+      data: {
+        workspaceId,
+        subscriptionId: planId ? (await findSubscriptionByProviderId("FLUTTERWAVE", planId.toString()))?.id : undefined,
+        customerId: ((await db.billingCustomer.findFirst({ where: { workspaceId, providerCustomerId: customerId } }))?.id) as string,
+        provider: "FLUTTERWAVE",
+        providerTransactionId: flwRef,
+        customerId: "",
+        type: "CHARGE",
+        status: "SUCCESS",
+        amountCents: Number(eventData.amount) || 0,
+        currency,
+        processedAt: new Date(eventData.created_at),
+        metadata: (eventData.meta ?? {}) as Prisma.InputJsonValue,
+      },
+    });
+  }
 
   await db.billingWebhookEvent.update({
     where: {id: webhookEventId},
@@ -660,30 +696,37 @@ async function handleFlutterwavePaymentFailed(
   const customerId = eventData.customer.id;
   const planId = eventData.payment_plan;
 
-  await db.paymentTransaction.upsert({
-    where: {provider_transactionId: {provider: "FLUTTERWAVE", providerTransactionId: flwRef}},
-    create: {
-      workspaceId,
-      subscriptionId: planId ? (await findSubscriptionByProviderId("FLUTTERWAVE", planId.toString()))?.id : undefined,
-      customerId: (await db.billingCustomer.findFirst({
-        where: {workspaceId, providerCustomerId: customerId.toString()},
-      }))?.id,
-      provider: "FLUTTERWAVE",
-      providerTransactionId: flwRef,
-      type: "CHARGE",
-      status: "FAILED",
-      amountCents: eventData.amount,
-      currency: eventData.currency,
-      failedAt: new Date(),
-      failureReason: "Payment failed",
-      metadata: eventData.meta,
-    },
-    update: {
-      status: "FAILED",
-      failedAt: new Date(),
-      failureReason: "Payment failed",
-    },
+  const existingTx4 = await db.paymentTransaction.findFirst({
+    where: { workspaceId, provider: "FLUTTERWAVE", providerTransactionId: flwRef },
   });
+  if (existingTx4) {
+    await db.paymentTransaction.update({
+      where: { id: existingTx4.id },
+      data: {
+        status: "FAILED",
+        failedAt: new Date(),
+        failureReason: "Payment failed",
+      },
+    });
+  } else {
+    await db.paymentTransaction.create({
+      data: {
+        workspaceId,
+        subscriptionId: planId ? (await findSubscriptionByProviderId("FLUTTERWAVE", planId.toString()))?.id : undefined,
+        customerId: ((await db.billingCustomer.findFirst({ where: { workspaceId, providerCustomerId: customerId } }))?.id) as string,
+        provider: "FLUTTERWAVE",
+        providerTransactionId: flwRef,
+        customerId: "",
+        type: "CHARGE",
+        status: "FAILED",
+        amountCents: Number(eventData.amount) || 0,
+        currency: (eventData.currency as string) || "USD",
+        failedAt: new Date(),
+        failureReason: "Payment failed",
+        metadata: (eventData.meta ?? {}) as Prisma.InputJsonValue,
+      },
+    });
+  }
 
   if (planId) {
     const subscription = await findSubscriptionByProviderId("FLUTTERWAVE", planId.toString());
@@ -779,26 +822,35 @@ async function handleFlutterwaveRefundProcessed(
   const flwRef = eventData.flw_ref;
   const amount = eventData.amount / 100;
 
-  await db.paymentTransaction.upsert({
-    where: {provider_transactionId: {provider: "FLUTTERWAVE", providerTransactionId: flwRef}},
-    create: {
-      workspaceId,
-      provider: "FLUTTERWAVE",
-      providerTransactionId: flwRef,
-      type: "REFUND",
-      status: "REFUNDED",
-      amountCents: eventData.amount,
-      currency: eventData.currency,
-      processedAt: new Date(),
-      amountRefundedCents: eventData.amount,
-      metadata: eventData.meta,
-    },
-    update: {
-      status: "REFUNDED",
-      amountRefundedCents: eventData.amount,
-      refundedAt: new Date(),
-    },
+  const existingTx5 = await db.paymentTransaction.findFirst({
+    where: { workspaceId, provider: "FLUTTERWAVE", providerTransactionId: flwRef },
   });
+  if (existingTx5) {
+    await db.paymentTransaction.update({
+      where: { id: existingTx5.id },
+      data: {
+        status: "REFUNDED",
+        amountRefundedCents: Number(eventData.amount) || 0,
+        refundedAt: new Date(),
+      },
+    });
+  } else {
+    await db.paymentTransaction.create({
+        customerId: "",
+      data: {
+        workspaceId,
+        provider: "FLUTTERWAVE",
+        providerTransactionId: flwRef,
+        type: "REFUND",
+        status: "REFUNDED",
+        amountCents: Number(eventData.amount) || 0,
+        currency: (eventData.currency as string) || "USD",
+        processedAt: new Date(),
+        amountRefundedCents: Number(eventData.amount) || 0,
+        metadata: (eventData.meta ?? {}) as Prisma.InputJsonValue,
+      },
+    });
+  }
 }
 
 // Stripe event handlers
@@ -815,29 +867,36 @@ async function handleStripePaymentSuccess(
   const customerId = eventData.customer;
   const subscriptionId = eventData.subscription;
 
-  const transaction = await db.paymentTransaction.upsert({
-    where: {provider_transactionId: {provider: "STRIPE", providerTransactionId: paymentIntentId}},
-    create: {
-      workspaceId,
-      subscriptionId: subscriptionId ? (await findSubscriptionByProviderId("STRIPE", subscriptionId))?.id : undefined,
-      customerId: (await db.billingCustomer.findFirst({
-        where: {workspaceId, providerCustomerId: customerId.toString()},
-      }))?.id,
-      provider: "STRIPE",
-      providerTransactionId: paymentIntentId,
-      type: "SUBSCRIPTION_PAYMENT",
-      status: "SUCCESS",
-      amountCents: eventData.amount_paid,
-      currency,
-      processedAt: new Date(),
-      metadata: eventData.metadata,
-    },
-    update: {
-      status: "SUCCESS",
-      processedAt: new Date(),
-      amountCents: eventData.amount_paid,
-    },
+  const existingTx6 = await db.paymentTransaction.findFirst({
+    where: { workspaceId, provider: "STRIPE", providerTransactionId: paymentIntentId },
   });
+  let transaction;
+  if (existingTx6) {
+    transaction = await db.paymentTransaction.update({
+      where: { id: existingTx6.id },
+      data: {
+        status: "SUCCESS",
+        processedAt: new Date(),
+        amountCents: Number(eventData.amount) || 0,
+      },
+    });
+  } else {
+    transaction = await db.paymentTransaction.create({
+      data: {
+        workspaceId,
+        subscriptionId: subscriptionId ? (await findSubscriptionByProviderId("STRIPE", subscriptionId))?.id : undefined,
+        customerId: ((await db.billingCustomer.findFirst({ where: { workspaceId, providerCustomerId: customerId } }))?.id) as string,
+        provider: "STRIPE",
+        providerTransactionId: paymentIntentId,
+        type: "SUBSCRIPTION_PAYMENT",
+        status: "SUCCESS",
+        amountCents: Number(eventData.amount) || 0,
+        currency,
+        processedAt: new Date(),
+        metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
+      },
+    });
+  }
 
   await db.billingWebhookEvent.update({
     where: {id: webhookEventId},
@@ -879,19 +938,17 @@ async function handleStripePaymentFailed(
     data: {
       workspaceId,
       subscriptionId: subscriptionId ? (await findSubscriptionByProviderId("STRIPE", subscriptionId))?.id : undefined,
-      customerId: (await db.billingCustomer.findFirst({
-        where: {workspaceId, providerCustomerId: customerId.toString()},
-      }))?.id,
+      customerId: ((await db.billingCustomer.findFirst({ where: { workspaceId, providerCustomerId: customerId } }))?.id) as string,
       provider: "STRIPE",
       providerTransactionId: eventData.payment_intent || `failed_${Date.now()}`,
       type: "SUBSCRIPTION_PAYMENT",
       status: "FAILED",
-      amountCents: eventData.amount_due,
-      currency: eventData.currency,
+      amountCents: Number(eventData.amount) || 0,
+      currency: (eventData.currency as string) || "USD",
       failedAt: new Date(),
       failureReason: eventData.last_payment_error?.message || "Payment failed",
       failureCode: eventData.last_payment_error?.code,
-      metadata: eventData.metadata,
+      metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
     },
   });
 
@@ -1010,14 +1067,14 @@ async function handleStripeInvoiceCreated(
           providerInvoiceId: invoiceId,
           number: `STRIPE-${invoiceId}`,
           status: "DRAFT",
-          currency: eventData.currency,
+          currency: (eventData.currency as string) || "USD",
           subtotalCents: eventData.subtotal,
           totalCents: eventData.total,
           amountDueCents: eventData.amount_due,
           periodStart: new Date(eventData.period_start * 1000),
           periodEnd: new Date(eventData.period_end * 1000),
           dueAt: eventData.due_date ? new Date(eventData.due_date * 1000) : null,
-          metadata: eventData.metadata,
+          metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
         },
       });
     }
@@ -1050,26 +1107,35 @@ async function handleStripeRefundProcessed(
   const chargeId = eventData.charge;
   const amount = eventData.amount / 100;
 
-  await db.paymentTransaction.upsert({
-    where: {provider_transactionId: {provider: "STRIPE", providerTransactionId: chargeId}},
-    create: {
-      workspaceId,
-      provider: "STRIPE",
-      providerTransactionId: chargeId,
-      type: "REFUND",
-      status: "REFUNDED",
-      amountCents: eventData.amount,
-      currency: eventData.currency,
-      processedAt: new Date(),
-      amountRefundedCents: eventData.amount,
-      metadata: eventData.metadata,
-    },
-    update: {
-      status: "REFUNDED",
-      amountRefundedCents: eventData.amount,
-      refundedAt: new Date(),
-    },
+  const existingTx7 = await db.paymentTransaction.findFirst({
+    where: { workspaceId, provider: "STRIPE", providerTransactionId: chargeId },
   });
+  if (existingTx7) {
+    await db.paymentTransaction.update({
+      where: { id: existingTx7.id },
+      data: {
+        status: "REFUNDED",
+        amountRefundedCents: Number(eventData.amount) || 0,
+        refundedAt: new Date(),
+      },
+    });
+  } else {
+        customerId: "",
+    await db.paymentTransaction.create({
+      data: {
+        workspaceId,
+        provider: "STRIPE",
+        providerTransactionId: chargeId,
+        type: "REFUND",
+        status: "REFUNDED",
+        amountCents: Number(eventData.amount) || 0,
+        currency: (eventData.currency as string) || "USD",
+        processedAt: new Date(),
+        amountRefundedCents: Number(eventData.amount) || 0,
+        metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
+      },
+    });
+  }
 }
 
 async function handleStripeChargeback(
@@ -1080,22 +1146,31 @@ async function handleStripeChargeback(
 ) {
   const chargeId = eventData.charge;
   
-  await db.paymentTransaction.upsert({
-    where: {provider_transactionId: {provider: "STRIPE", providerTransactionId: chargeId}},
-    create: {
-      workspaceId,
-      provider: "STRIPE",
-      providerTransactionId: chargeId,
-      type: "CHARGE",
-      status: "CHARGEBACK",
-      amountCents: 0,
-      currency: "USD",
-      metadata: eventData.metadata,
-    },
-    update: {
-      status: "CHARGEBACK",
-    },
+  const existingTx8 = await db.paymentTransaction.findFirst({
+    where: { workspaceId, provider: "STRIPE", providerTransactionId: chargeId },
   });
+  if (existingTx8) {
+    await db.paymentTransaction.update({
+      where: { id: existingTx8.id },
+      data: {
+        status: "CHARGEBACK",
+      },
+    });
+  } else {
+    await db.paymentTransaction.create({
+      data: {
+        workspaceId,
+        provider: "STRIPE",
+        providerTransactionId: chargeId,
+        customerId: "",
+        type: "CHARGE",
+        status: "CHARGEBACK",
+        amountCents: 0,
+        currency: "USD",
+        metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
+      },
+    });
+  }
 }
 
 async function handleStripePaymentMethodAttached(

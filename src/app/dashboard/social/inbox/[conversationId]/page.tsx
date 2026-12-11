@@ -415,7 +415,11 @@ export default function ConversationDetailPage() {
   const allItems = conversation.items.flatMap(item => [
     { ...item, isParent: true },
     ...item.replies.map(reply => ({ ...reply, isReply: true, parentItemId: item.id }))
-  ]).sort((a, b) => new Date(a.createdAt || a.providerCreatedAt).getTime() - new Date(b.createdAt || b.providerCreatedAt).getTime());
+  ]).sort((a, b) => {
+    const dateA = (a as any).createdAt || (a as any).providerCreatedAt;
+    const dateB = (b as any).createdAt || (b as any).providerCreatedAt;
+    return new Date(dateA).getTime() - new Date(dateB).getTime();
+  });
 
   return (
     <div className="h-full flex flex-col">

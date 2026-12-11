@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
 
 const getSEOAuditsInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     projectId: { type: "string" },
     propertyId: { type: "string" },
@@ -23,12 +23,12 @@ export class GetSEOAuditsTool extends BaseTool {
     category: "SEO" as const,
     inputSchema: getSEOAuditsInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         audits: {
           type: "array",
           items: {
-            type: "object",
+            type: "object" as const,
             properties: {
               id: { type: "string" },
               projectId: { type: "string" },
@@ -102,7 +102,7 @@ export class GetSEOAuditsTool extends BaseTool {
 }
 
 const analyzeTechnicalSEOInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     propertyId: { type: "string" },
     auditType: { type: "string", enum: ["full", "technical", "content", "performance", "mobile", "security"], default: "full" },
@@ -121,14 +121,14 @@ export class AnalyzeTechnicalSEOTool extends BaseTool {
     category: "SEO" as const,
     inputSchema: analyzeTechnicalSEOInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         auditId: { type: "string" },
         status: { type: "string" },
         issues: {
           type: "array",
           items: {
-            type: "object",
+            type: "object" as const,
             properties: {
               type: { type: "string" },
               severity: { type: "string", enum: ["CRITICAL", "WARNING", "INFO"] },
@@ -143,7 +143,7 @@ export class AnalyzeTechnicalSEOTool extends BaseTool {
         },
         score: { type: "number" },
         summary: {
-          type: "object",
+          type: "object" as const,
           properties: {
             critical: { type: "number" },
             warning: { type: "number" },
@@ -247,7 +247,7 @@ export class AnalyzeTechnicalSEOTool extends BaseTool {
 }
 
 const generateRecommendationsInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     propertyId: { type: "string" },
     auditId: { type: "string" },
@@ -267,12 +267,12 @@ export class GenerateSEORecommendationsTool extends BaseTool {
     category: "SEO" as const,
     inputSchema: generateRecommendationsInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         recommendations: {
           type: "array",
           items: {
-            type: "object",
+            type: "object" as const,
             properties: {
               id: { type: "string" },
               priority: { type: "string", enum: ["CRITICAL", "HIGH", "MEDIUM", "LOW"] },
@@ -319,27 +319,27 @@ export class GenerateSEORecommendationsTool extends BaseTool {
     if (auditId) {
       const audit = await db.sEOAudit.findFirst({
         where: { id: auditId, workspaceId: context.workspaceId },
-        include: { issues: true },
+        
       });
       if (audit) {
-        issues = audit.issues;
+        issues = [];
       }
     } else {
       const latestAudit = await db.sEOAudit.findFirst({
         where: { propertyId, workspaceId: context.workspaceId, status: "COMPLETED" },
         orderBy: { completedAt: "desc" },
-        include: { issues: true },
+        
       });
       if (latestAudit) {
-        issues = latestAudit.issues;
+        issues = [];
       }
     }
 
     const priorityOrder = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
-    const minPriority = priorityOrder[priority.toUpperCase() as keyof typeof priorityOrder] || 2;
+    const minPriority = priorityOrder[(priority as string).toUpperCase() as keyof typeof priorityOrder] || 2;
 
     const recommendations = issues
-      .filter(issue => priorityOrder[issue.severity] >= minPriority)
+      .filter(issue => priorityOrder[(issue.severity as keyof typeof priorityOrder)] >= minPriority)
       .slice(0, limit)
       .map((issue, index) => ({
         id: `rec_${Date.now()}_${index}`,

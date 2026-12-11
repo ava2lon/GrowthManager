@@ -217,6 +217,9 @@ export async function PATCH(
       return updated;
     });
 
+    if (property instanceof Response) {
+      return property;
+    }
     if ((property as any) === "NOT_FOUND") {
       return apiErrorResponse("NOT_FOUND", "SEO property not found.", 404, requestId);
     }

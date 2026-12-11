@@ -1,6 +1,7 @@
 import { requireWorkspaceContext } from "@/lib/workspace";
 import { db } from "@/lib/db";
 import { format } from "date-fns";
+import { AnalyticsEventType } from "@prisma/client";
 
 export default async function ConversionsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   const params = await searchParams;
@@ -12,7 +13,7 @@ export default async function ConversionsPage({ searchParams }: { searchParams: 
   const now = new Date();
   const since = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
 
-  const conversionEventTypes = ["CONVERSION", "DEAL_WON", "LEAD_CONVERTED", "SIGNUP", "REVENUE"];
+  const conversionEventTypes: AnalyticsEventType[] = ["CONVERSION", "DEAL_WON", "LEAD_CONVERTED", "SIGNUP", "REVENUE"];
 
   const [
     totalConversions,
@@ -76,7 +77,7 @@ export default async function ConversionsPage({ searchParams }: { searchParams: 
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard label="Total Conversions" value={totalConversions.toLocaleString()} />
-        <MetricCard label="Conversion Value" value={`${Number(conversionValue._sum.conversionValue || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
+        <MetricCard label="Conversion Value" value={`${Number(conversionValue._sum?.conversionValue || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
         <MetricCard label="Revenue Events" value={revenueEvents.length.toLocaleString()} />
         <MetricCard label="Total Revenue (USD)" value={`$${revenueEvents.reduce((sum, r) => sum + Number(r.amountUsd || 0), 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
       </div>
@@ -114,7 +115,7 @@ export default async function ConversionsPage({ searchParams }: { searchParams: 
             {byEventType.map(e => (
               <div key={e.eventType} className="flex items-center justify-between">
                 <span className="text-sm text-slate-700">{e.eventType}</span>
-                <span className="font-semibold text-slate-900 tabular-nums">{e._count.id.toLocaleString()}</span>
+                <span className="font-semibold text-slate-900 tabular-nums">{(e._count?.id ?? 0).toLocaleString()}</span>
               </div>
             ))}
           </div>
@@ -126,7 +127,7 @@ export default async function ConversionsPage({ searchParams }: { searchParams: 
             {byChannel.map(c => (
               <div key={c.channel} className="flex items-center justify-between">
                 <span className="text-sm text-slate-700 capitalize">{c.channel}</span>
-                <span className="font-semibold text-slate-900 tabular-nums">{c._count.id.toLocaleString()}</span>
+                <span className="font-semibold text-slate-900 tabular-nums">{(c._count?.id ?? 0).toLocaleString()}</span>
               </div>
             ))}
           </div>
@@ -140,7 +141,7 @@ export default async function ConversionsPage({ searchParams }: { searchParams: 
             {byMedium.map(m => (
               <div key={m.medium} className="flex items-center justify-between">
                 <span className="text-sm text-slate-700">{m.medium}</span>
-                <span className="font-semibold text-slate-900 tabular-nums">{m._count.id.toLocaleString()}</span>
+                <span className="font-semibold text-slate-900 tabular-nums">{(m._count?.id ?? 0).toLocaleString()}</span>
               </div>
             ))}
           </div>
@@ -155,7 +156,7 @@ export default async function ConversionsPage({ searchParams }: { searchParams: 
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-slate-900 truncate">{c.utmCampaign}</p>
                 </div>
-                <span className="font-semibold text-slate-900 tabular-nums whitespace-nowrap">{c._count.id.toLocaleString()}</span>
+                <span className="font-semibold text-slate-900 tabular-nums whitespace-nowrap">{(c._count?.id ?? 0).toLocaleString()}</span>
               </div>
             ))}
           </div>

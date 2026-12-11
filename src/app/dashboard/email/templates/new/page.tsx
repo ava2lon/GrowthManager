@@ -110,32 +110,7 @@ export default async function NewTemplatePage() {
                 required
                 rows={20}
                 className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500 font-mono"
-                placeholder={<>&lt;!DOCTYPE html&gt;
-&lt;html&gt;
-&lt;head&gt;
-  &lt;meta charset="utf-8"&gt;
-  &lt;meta name="viewport" content="width=device-width, initial-scale=1.0"&gt;
-&lt;/head&gt;
-&lt;body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333;"&gt;
-  &lt;table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; margin: 0 auto; padding: 20px;"&gt;
-    &lt;tr&gt;
-      &lt;td style="background: #ffffff; border-radius: 8px; padding: 40px;"&gt;
-        &lt;h1 style="margin: 0 0 16px; font-size: 24px; color: #111827;"&gt;Hello {{contactFirstName}},&lt;/h1&gt;
-        &lt;p style="margin: 0 0 24px; color: #4b5563;"&gt;Your content here...&lt;/p&gt;
-        &lt;a href="#" style="display: inline-block; background: #4f46e5; color: #ffffff; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: 600;"&gt;Call to Action&lt;/a&gt;
-      &lt;/td&gt;
-    &lt;/tr&gt;
-    &lt;tr&gt;
-      &lt;td style="padding: 20px; text-align: center;"&gt;
-        &lt;p style="margin: 0; font-size: 12px; color: #9ca3af;"&gt;
-          &lt;a href="{{unsubscribeUrl}}" style="color: #9ca3af;"&gt;Unsubscribe&lt;/a&gt; | 
-          &lt;a href="{{preferencesUrl}}" style="color: #9ca3af;"&gt;Preferences&lt;/a&gt;
-        &lt;/p&gt;
-      &lt;/td&gt;
-    &lt;/tr&gt;
-  &lt;/table&gt;
-&lt;/body&gt;
-&lt;/html&gt;</>}
+                placeholder="&lt;html&gt;&lt;body&gt;Hello &#123;&#123;contactFirstName&#125;&#125;, your content here...&lt;/body&gt;&lt;/html&gt;"
               />
             </div>
             <div>
@@ -145,7 +120,7 @@ export default async function NewTemplatePage() {
                 name="textContent"
                 rows={12}
                 className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500 font-mono"
-                placeholder={}
+                placeholder=""
               />
             </div>
           </div>

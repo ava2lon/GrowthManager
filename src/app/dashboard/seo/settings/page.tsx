@@ -1,8 +1,7 @@
 "use client";
 
 import {useEffect, useState} from "react";
-import {DashboardShell} from "@/components/dashboard-shell";
-import {Save, Loader2, Globe, Shield, Bell, Database, Key, Trash2, AlertTriangle, CheckCircle} from "lucide-react";
+import {Save, Loader2, Globe, Shield, Bell, Database, Key, Trash2, AlertTriangle, CheckCircle, Link2, Search} from "lucide-react";
 
 interface SEOProject {
   id: string;
@@ -106,8 +105,7 @@ export default function SEOSettingsPage() {
 
   if (loading) {
     return (
-      <DashboardShell title="SEO Settings" description="Configure SEO project and crawling settings">
-        <div className="animate-pulse space-y-6 max-w-4xl">
+      <div className="animate-pulse space-y-6 max-w-4xl">
           <div className="rounded-lg border bg-card p-6">
             <div className="h-4 w-1/4 bg-muted rounded mb-4"></div>
             <div className="space-y-4">
@@ -117,13 +115,11 @@ export default function SEOSettingsPage() {
             </div>
           </div>
         </div>
-      </DashboardShell>
     );
   }
 
   return (
-    <DashboardShell title="SEO Settings" description="Configure SEO project and crawling settings">
-      <div className="max-w-4xl space-y-6">
+    <div className="max-w-4xl space-y-6">
         {/* Tab Navigation */}
         <div className="rounded-lg border bg-card">
           <nav className="flex overflow-x-auto" role="tablist">
@@ -474,7 +470,6 @@ export default function SEOSettingsPage() {
           )}
         </div>
       </div>
-    </DashboardShell>
   );
 }
 

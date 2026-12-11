@@ -278,7 +278,7 @@ Your final response should be a JSON object with the result of the task.`;
           stepNumber: stepNumber + 0.1,
           type: "APPROVAL_GATE",
           name: `Approval Required: ${toolDef.displayName}`,
-          status: "WAITING_APPROVAL",
+          status: "PENDING",
           input: JSON.parse(toolCall.function.arguments),
           output: { approvalRequired: true, toolName },
           durationMs: Date.now() - startTime,

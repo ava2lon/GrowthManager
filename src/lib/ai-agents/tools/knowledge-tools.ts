@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
 
 const searchKnowledgeInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     query: { type: "string" },
     sourceIds: { type: "array", items: { type: "string" } },
@@ -23,12 +23,12 @@ export class SearchKnowledgeTool extends BaseTool {
     category: "KNOWLEDGE" as const,
     inputSchema: searchKnowledgeInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         results: {
           type: "array",
           items: {
-            type: "object",
+            type: "object" as const,
             properties: {
               id: { type: "string" },
               sourceId: { type: "string" },
@@ -153,7 +153,7 @@ export class SearchKnowledgeTool extends BaseTool {
 }
 
 const ingestDocumentInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     sourceId: { type: "string" },
     title: { type: "string" },
@@ -174,7 +174,7 @@ export class IngestDocumentTool extends BaseTool {
     category: "KNOWLEDGE" as const,
     inputSchema: ingestDocumentInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         documentId: { type: "string" },
         sourceId: { type: "string" },

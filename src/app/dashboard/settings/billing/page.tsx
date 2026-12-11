@@ -33,6 +33,16 @@ export default async function BillingSettingsPage() {
   }
 
   const config = await getBillingData(workspace.id);
+  
+  // Type assertion for billingAddress JSON field
+  const billingAddress = (config?.billingAddress as {
+    line1?: string;
+    line2?: string;
+    city?: string;
+    state?: string;
+    postalCode?: string;
+    country?: string;
+  }) || {};
 
   return (
     <div className="mx-auto max-w-5xl space-y-7">
@@ -100,7 +110,7 @@ export default async function BillingSettingsPage() {
                 <input
                   type="text"
                   id="address-line1"
-                  defaultValue={config?.billingAddress?.line1 || ""}
+                  defaultValue={billingAddress.line1 || ""}
                   className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -109,7 +119,7 @@ export default async function BillingSettingsPage() {
                 <input
                   type="text"
                   id="address-line2"
-                  defaultValue={config?.billingAddress?.line2 || ""}
+                  defaultValue={billingAddress.line2 || ""}
                   className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -118,7 +128,7 @@ export default async function BillingSettingsPage() {
                 <input
                   type="text"
                   id="address-city"
-                  defaultValue={config?.billingAddress?.city || ""}
+                  defaultValue={billingAddress.city || ""}
                   className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -127,7 +137,7 @@ export default async function BillingSettingsPage() {
                 <input
                   type="text"
                   id="address-state"
-                  defaultValue={config?.billingAddress?.state || ""}
+                  defaultValue={billingAddress.state || ""}
                   className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -136,7 +146,7 @@ export default async function BillingSettingsPage() {
                 <input
                   type="text"
                   id="address-postal"
-                  defaultValue={config?.billingAddress?.postalCode || ""}
+                  defaultValue={billingAddress.postalCode || ""}
                   className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
@@ -144,7 +154,7 @@ export default async function BillingSettingsPage() {
                 <label htmlFor="address-country" className="block text-sm font-medium text-slate-700">Country</label>
                 <select
                   id="address-country"
-                  defaultValue={config?.billingAddress?.country || "US"}
+                  defaultValue={billingAddress.country || "US"}
                   className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 >
                   <option value="US">United States</option>
@@ -311,7 +321,7 @@ export default async function BillingSettingsPage() {
             {id: "flutterwave", name: "Flutterwave", description: "African payments across 30+ countries with multiple payment methods", currencies: ["NGN", "USD", "GHS", "KES", "UGX", "TZS", "ZAR"]},
             {id: "stripe", name: "Stripe", description: "Global payments with 135+ currencies and advanced subscription features", currencies: ["USD", "EUR", "GBP", "NGN", "CAD", "AUD", "JPY"]},
           ].map((provider) => (
-            <div key={provider.id} className={`rounded-xl border p-4 ${config?.[`${provider.id}Enabled`] ? "border-violet-500 bg-violet-50" : "border-slate-200"}`}>
+            <div key={provider.id} className={`rounded-xl border p-4 ${(config as any)?.[`${provider.id}Enabled`] ? "border-violet-500 bg-violet-50" : "border-slate-200"}`}>
               <div className="flex items-start justify-between">
                 <div>
                   <h3 className="font-semibold text-slate-900">{provider.name}</h3>
@@ -324,11 +334,11 @@ export default async function BillingSettingsPage() {
                 </div>
                 <input
                   type="checkbox"
-                  defaultChecked={config?.[`${provider.id}Enabled`] || false}
+                  defaultChecked={(config as any)?.[`${provider.id}Enabled`] || false}
                   className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                 />
               </div>
-              {config?.[`${provider.id}Enabled`] && (
+              {(config as any)?.[`${provider.id}Enabled`] && (
                 <button className="mt-4 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition">
                   Configure Credentials
                 </button>
@@ -357,7 +367,7 @@ export default async function BillingSettingsPage() {
             <label key={key} className="flex items-center gap-3 rounded-xl border border-slate-200 p-4 hover:bg-slate-50 transition cursor-pointer">
               <input
                 type="checkbox"
-                defaultChecked={config?.[key as keyof typeof config] ?? true}
+                defaultChecked={Boolean(config?.[key as keyof typeof config] ?? true)}
                 className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
               />
               <div>

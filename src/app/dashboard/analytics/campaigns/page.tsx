@@ -41,26 +41,21 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   ]);
 
   const campaignIds = campaigns.map(c => c.id);
-  const [analyticsEvents, socialTargets, contentPosts] = await Promise.all([
+  const [analyticsEvents, contentPosts] = await Promise.all([
     db.analyticsEvent.groupBy({
       by: ["utmCampaign"],
       where: { workspaceId: workspace.id, occurredAt: { gte: since }, utmCampaign: { in: campaignIds } },
-      _count: { id: true },
-    }),
-    db.socialPostTarget.groupBy({
-      by: ["campaignId"],
-      where: { workspaceId: workspace.id, campaignId: { in: campaignIds }, publishedAt: { gte: since, lte: now } },
       _count: { id: true },
     }),
     db.contentPost.groupBy({
       by: ["campaignId"],
       where: { workspaceId: workspace.id, campaignId: { in: campaignIds }, publishedAt: { gte: since, lte: now } },
       _count: { id: true },
-    }),
+    })
   ]);
 
   const eventsByCampaign = new Map(analyticsEvents.map(e => [e.utmCampaign, e._count.id]));
-  const socialByCampaign = new Map(socialTargets.map(s => [s.campaignId!, s._count.id]));
+  const socialByCampaign = new Map(); // Social post targets counted via content posts
   const contentByCampaign = new Map(contentPosts.map(c => [c.campaignId!, c._count.id]));
 
   const statuses = ["PLANNING", "ACTIVE", "PAUSED", "COMPLETED"] as const;

@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
 
 const getSubscriptionInfoInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     subscriptionId: { type: "string" },
   },
@@ -19,10 +19,10 @@ export class GetSubscriptionInfoTool extends BaseTool {
     category: "BILLING" as const,
     inputSchema: getSubscriptionInfoInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         subscription: {
-          type: "object",
+          type: "object" as const,
           properties: {
             id: { type: "string" },
             status: { type: "string" },
@@ -35,7 +35,7 @@ export class GetSubscriptionInfoTool extends BaseTool {
           },
         },
         plan: {
-          type: "object",
+          type: "object" as const,
           properties: {
             id: { type: "string" },
             name: { type: "string" },
@@ -46,7 +46,7 @@ export class GetSubscriptionInfoTool extends BaseTool {
           },
         },
         usage: {
-          type: "object",
+          type: "object" as const,
           properties: {
             agents: { type: "number" },
             executions: { type: "number" },
@@ -78,7 +78,7 @@ export class GetSubscriptionInfoTool extends BaseTool {
     const subscription = await db.workspaceSubscription.findFirst({
       where,
       include: {
-        plan: true,
+        billingPlan: true,
         usageRecords: {
           where: {
             periodStart: { gte: new Date(new Date().setDate(1)) },
@@ -100,7 +100,7 @@ export class GetSubscriptionInfoTool extends BaseTool {
           startedAt: { gte: new Date(new Date().setDate(1)) },
         } 
       }),
-      tokens: subscription.usageRecords.reduce((sum, r) => sum + (r.quantity || 0), 0),
+      tokens: subscription.usageRecords.reduce((sum: number, r: { quantity: number | null }) => sum + (r.quantity || 0), 0),
       storage: 0, // Would need to calculate from media assets
     };
 
@@ -108,20 +108,34 @@ export class GetSubscriptionInfoTool extends BaseTool {
       subscription: {
         id: subscription.id,
         status: subscription.status,
-        planId: subscription.planId,
-        planName: subscription.plan?.name,
+        planId: subscription.billingPlanId,
+        planName: subscription.billingPlan?.name,
         currentPeriodStart: subscription.currentPeriodStart?.toISOString(),
         currentPeriodEnd: subscription.currentPeriodEnd?.toISOString(),
         cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
         trialEnd: subscription.trialEnd?.toISOString(),
       },
-      plan: subscription.plan ? {
-        id: subscription.plan.id,
-        name: subscription.plan.name,
-        price: Number(subscription.plan.price || 0),
-        interval: subscription.plan.interval,
-        features: subscription.plan.features,
-        limits: subscription.plan.limits,
+      plan: subscription.billingPlan ? {
+        id: subscription.billingPlan.id,
+        name: subscription.billingPlan.name,
+        price: Number(subscription.billingPlan.monthlyPriceCents || 0) / 100,
+        interval: subscription.billingInterval,
+        features: subscription.billingPlan.features,
+        limits: {
+          maxSocialAccounts: subscription.billingPlan.maxSocialAccounts || 0,
+          maxPublishedPosts: subscription.billingPlan.maxPublishedPosts || 0,
+          maxAIGenerations: subscription.billingPlan.maxAIGenerations || 0,
+          maxTeamMembers: subscription.billingPlan.maxTeamMembers || 0,
+          maxWebsites: subscription.billingPlan.maxWebsites || 0,
+          maxTrackedEvents: subscription.billingPlan.maxTrackedEvents || 0,
+          maxCRMContacts: subscription.billingPlan.maxCRMContacts || 0,
+          maxCRMLeads: subscription.billingPlan.maxCRMLeads || 0,
+          maxEmailSends: subscription.billingPlan.maxEmailSends || 0,
+          maxAPIRequests: subscription.billingPlan.maxAPIRequests || 0,
+          maxStorageGB: subscription.billingPlan.maxStorageGB || 0,
+          maxN8NIntegrations: subscription.billingPlan.maxN8NIntegrations || 0,
+          maxN8NExecutions: subscription.billingPlan.maxN8NExecutions || 0,
+        },
       } : null,
       usage,
     };
@@ -129,7 +143,7 @@ export class GetSubscriptionInfoTool extends BaseTool {
 }
 
 const getUsageInformationInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     startDate: { type: "string", format: "date-time" },
     endDate: { type: "string", format: "date-time" },
@@ -147,17 +161,17 @@ export class GetUsageInformationTool extends BaseTool {
     category: "BILLING" as const,
     inputSchema: getUsageInformationInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         period: {
-          type: "object",
+          type: "object" as const,
           properties: {
             start: { type: "string" },
             end: { type: "string" },
           },
         },
         usage: {
-          type: "object",
+          type: "object" as const,
           properties: {
             agents: { type: "number" },
             executions: { type: "number" },
@@ -168,7 +182,7 @@ export class GetUsageInformationTool extends BaseTool {
           },
         },
         limits: {
-          type: "object",
+          type: "object" as const,
           properties: {
             agents: { type: "number" },
             executions: { type: "number" },
@@ -177,7 +191,7 @@ export class GetUsageInformationTool extends BaseTool {
           },
         },
         overages: {
-          type: "object",
+          type: "object" as const,
           properties: {
             agents: { type: "number" },
             executions: { type: "number" },
@@ -208,11 +222,11 @@ export class GetUsageInformationTool extends BaseTool {
 
     const subscription = await db.workspaceSubscription.findFirst({
       where: { workspaceId: context.workspaceId },
-      include: { plan: true },
+      include: { billingPlan: true },
       orderBy: { createdAt: "desc" },
     });
 
-    const limits = subscription?.plan?.limits as any || { agents: 10, executions: 10000, tokens: 1000000, storage: 10737418240 };
+    const limits = subscription?.billingPlan as any || { agents: 10, executions: 10000, tokens: 1000000, storage: 10737418240 };
 
     const [agents, executions, tokens, tokenBreakdown] = await Promise.all([
       metric === "all" || metric === "agents" ? db.aIAgent.count({ where: { workspaceId: context.workspaceId, status: "ACTIVE" } }) : 0,

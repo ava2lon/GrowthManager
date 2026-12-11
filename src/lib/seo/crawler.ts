@@ -469,6 +469,9 @@ export async function analyzePage(result: CrawlResult): Promise<PageAnalysis> {
       severity: "CRITICAL",
       title: "Page fetch failed",
       description: result.error || "Unknown error",
+      recommendation: "Check server configuration and page availability",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
     });
     return analysis;
   }
@@ -479,6 +482,9 @@ export async function analyzePage(result: CrawlResult): Promise<PageAnalysis> {
       severity: result.httpStatus >= 500 ? "CRITICAL" : "HIGH",
       title: `HTTP ${result.httpStatus}`,
       description: `Page returned ${result.httpStatus} status code`,
+      recommendation: "Check server configuration and page availability",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
     });
   }
 
@@ -488,6 +494,9 @@ export async function analyzePage(result: CrawlResult): Promise<PageAnalysis> {
       severity: result.redirectChain.length > 5 ? "HIGH" : "MEDIUM",
       title: `Redirect chain (${result.redirectChain.length} hops)`,
       description: `URL redirects through: ${result.redirectChain.join(" -> ")}`,
+      recommendation: "Reduce redirect chain length to improve crawl efficiency",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
     });
   }
 
@@ -497,17 +506,49 @@ export async function analyzePage(result: CrawlResult): Promise<PageAnalysis> {
   const titleEl = doc.querySelector("title");
   analysis.title = titleEl?.textContent?.trim() || null;
   if (!analysis.title) {
-    analysis.issues.push({category: "TITLE_TAGS", severity: "HIGH", title: "Missing title tag", description: "Page has no <title> element"});
+    analysis.issues.push({
+      category: "TITLE_TAGS",
+      severity: "HIGH",
+      title: "Missing title tag",
+      description: "Page has no <title> element",
+      recommendation: "Add a descriptive title tag (50-60 characters)",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
+    });
   } else if (analysis.title.length > 60) {
-    analysis.issues.push({category: "TITLE_TAGS", severity: "MEDIUM", title: "Title too long", description: `Title is ${analysis.title.length} characters (recommended: ≤60)`});
+    analysis.issues.push({
+      category: "TITLE_TAGS",
+      severity: "MEDIUM",
+      title: "Title too long",
+      description: `Title is ${analysis.title.length} characters (recommended: ≤60)`,
+      recommendation: "Add a descriptive title tag (50-60 characters)",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
+    });
   }
 
   const metaDesc = doc.querySelector('meta[name="description"]');
   analysis.metaDescription = metaDesc?.getAttribute("content")?.trim() || null;
   if (!analysis.metaDescription) {
-    analysis.issues.push({category: "META_DESCRIPTIONS", severity: "MEDIUM", title: "Missing meta description", description: "Page has no meta description"});
+    analysis.issues.push({
+      category: "META_DESCRIPTIONS",
+      severity: "MEDIUM",
+      title: "Missing meta description",
+      description: "Page has no meta description",
+      recommendation: "Add a compelling meta description (150-160 characters)",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
+    });
   } else if (analysis.metaDescription.length > 160) {
-    analysis.issues.push({category: "META_DESCRIPTIONS", severity: "LOW", title: "Meta description too long", description: `Meta description is ${analysis.metaDescription.length} characters (recommended: ≤160)`});
+    analysis.issues.push({
+      category: "META_DESCRIPTIONS",
+      severity: "LOW",
+      title: "Meta description too long",
+      description: `Meta description is ${analysis.metaDescription.length} characters (recommended: ≤160)`,
+      recommendation: "Add a compelling meta description (150-160 characters)",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
+    });
   }
 
   const canonical = doc.querySelector('link[rel="canonical"]');
@@ -517,10 +558,26 @@ export async function analyzePage(result: CrawlResult): Promise<PageAnalysis> {
       const finalUrlObj = new URL(result.finalUrl);
       const canonicalUrl = new URL(analysis.canonicalUrl, finalUrlObj).toString();
       if (canonicalUrl !== result.finalUrl) {
-        analysis.issues.push({category: "CANONICAL_URLS", severity: "MEDIUM", title: "Canonical URL differs from page URL", description: `Canonical points to: ${canonicalUrl}`});
+        analysis.issues.push({
+      category: "CANONICAL_URLS",
+      severity: "MEDIUM",
+      title: "Canonical URL differs from page URL",
+      description: `Canonical points to: ${canonicalUrl}`,
+      recommendation: "Ensure canonical URL matches the page URL",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
+    });
       }
     } catch {
-      analysis.issues.push({category: "CANONICAL_URLS", severity: "HIGH", title: "Invalid canonical URL", description: `Cannot parse canonical: ${analysis.canonicalUrl}`});
+      analysis.issues.push({
+      category: "CANONICAL_URLS",
+      severity: "HIGH",
+      title: "Invalid canonical URL",
+      description: `Cannot parse canonical: ${analysis.canonicalUrl}`,
+      recommendation: "Ensure canonical URL matches the page URL",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
+    });
     }
   }
 
@@ -529,10 +586,26 @@ export async function analyzePage(result: CrawlResult): Promise<PageAnalysis> {
     const content = robotsMeta.getAttribute("content")?.toLowerCase() || "";
     analysis.robotsDirectives = content.split(",").map((s) => s.trim());
     if (content.includes("noindex")) {
-      analysis.issues.push({category: "INDEXABILITY", severity: "HIGH", title: "Page marked noindex", description: "Robots meta tag contains noindex directive"});
+      analysis.issues.push({
+      category: "INDEXABILITY",
+      severity: "HIGH",
+      title: "Page marked noindex",
+      description: "Robots meta tag contains noindex directive",
+      recommendation: "Remove noindex directive if page should be indexed",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
+    });
     }
     if (content.includes("nofollow")) {
-      analysis.issues.push({category: "ROBOTS_DIRECTIVES", severity: "INFO", title: "Page marked nofollow", description: "Robots meta tag contains nofollow directive"});
+      analysis.issues.push({
+      category: "ROBOTS_DIRECTIVES",
+      severity: "INFO",
+      title: "Page marked nofollow",
+      description: "Robots meta tag contains nofollow directive",
+      recommendation: "Review robots meta directives",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
+    });
     }
   }
 
@@ -552,12 +625,28 @@ export async function analyzePage(result: CrawlResult): Promise<PageAnalysis> {
       const data = JSON.parse(script.textContent || "{}");
       analysis.structuredData.push(data);
     } catch {
-      analysis.issues.push({category: "STRUCTURED_DATA", severity: "MEDIUM", title: "Invalid JSON-LD", description: "Failed to parse structured data script"});
+      analysis.issues.push({
+      category: "STRUCTURED_DATA",
+      severity: "MEDIUM",
+      title: "Invalid JSON-LD",
+      description: "Failed to parse structured data script",
+      recommendation: "Add valid JSON-LD structured data",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
+    });
     }
   }
 
   if (analysis.structuredData.length === 0) {
-    analysis.issues.push({category: "STRUCTURED_DATA", severity: "INFO", title: "No structured data found", description: "Page has no JSON-LD structured data"});
+    analysis.issues.push({
+      category: "STRUCTURED_DATA",
+      severity: "INFO",
+      title: "No structured data found",
+      description: "Page has no JSON-LD structured data",
+      recommendation: "Add valid JSON-LD structured data",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
+    });
   }
 
   const headings = doc.querySelectorAll("h1, h2, h3, h4, h5, h6");
@@ -568,17 +657,41 @@ export async function analyzePage(result: CrawlResult): Promise<PageAnalysis> {
     analysis.headingStructure.push({level, text});
     
     if (level === 1 && analysis.headingStructure.filter((h) => h.level === 1).length > 1) {
-      analysis.issues.push({category: "HEADING_HIERARCHY", severity: "MEDIUM", title: "Multiple H1 tags", description: "Page has more than one H1 heading"});
+      analysis.issues.push({
+      category: "HEADING_HIERARCHY",
+      severity: "MEDIUM",
+      title: "Multiple H1 tags",
+      description: "Page has more than one H1 heading",
+      recommendation: "Fix heading structure to follow proper hierarchy",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
+    });
     }
     
     if (level > lastLevel + 1) {
-      analysis.issues.push({category: "HEADING_HIERARCHY", severity: "LOW", title: "Heading level skipped", description: `Jump from H${lastLevel} to H${level}`});
+      analysis.issues.push({
+      category: "HEADING_HIERARCHY",
+      severity: "LOW",
+      title: "Heading level skipped",
+      description: `Jump from H${lastLevel} to H${level}`,
+      recommendation: "Fix heading structure to follow proper hierarchy",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
+    });
     }
     lastLevel = level;
   }
 
   if (!analysis.headingStructure.some((h) => h.level === 1)) {
-    analysis.issues.push({category: "HEADING_HIERARCHY", severity: "HIGH", title: "Missing H1 tag", description: "Page has no H1 heading"});
+    analysis.issues.push({
+      category: "HEADING_HIERARCHY",
+      severity: "HIGH",
+      title: "Missing H1 tag",
+      description: "Page has no H1 heading",
+      recommendation: "Fix heading structure to follow proper hierarchy",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
+    });
   }
 
   const images = doc.querySelectorAll("img");
@@ -587,7 +700,15 @@ export async function analyzePage(result: CrawlResult): Promise<PageAnalysis> {
     const alt = img.getAttribute("alt") || "";
     analysis.images.push({src, alt});
     if (!alt) {
-      analysis.issues.push({category: "MISSING_ALT_TEXT", severity: "MEDIUM", title: "Missing alt text", description: `Image missing alt attribute: ${src}`});
+      analysis.issues.push({
+      category: "MISSING_ALT_TEXT",
+      severity: "MEDIUM",
+      title: "Missing alt text",
+      description: `Image missing alt attribute: ${src}`,
+      recommendation: "Add descriptive alt text to all images",
+      affectedUrls: [analysis.url],
+      evidence: {httpStatus: analysis.httpStatus, responseTimeMs: analysis.responseTimeMs},
+    });
     }
   }
 
@@ -655,5 +776,13 @@ export interface PageAnalysis {
   externalLinks: string[];
   wordCount: number;
   contentHash: string;
-  issues: {category: string; severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "INFO"; title: string; description: string}[];
+  issues: {
+    category: string;
+    severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "INFO";
+    title: string;
+    description: string;
+    recommendation?: string;
+    affectedUrls: string[];
+    evidence?: Record<string, unknown>;
+  }[];
 }

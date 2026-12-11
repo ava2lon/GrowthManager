@@ -68,6 +68,7 @@ export interface AuditIssue {
 }
 
 export interface PageAnalysis {
+  redirectChain: string[];
   url: string;
   httpStatus: number;
   responseTimeMs: number;

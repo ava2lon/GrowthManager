@@ -31,12 +31,31 @@ export async function GET(
       where: {id: auditId, workspaceId},
       include: {
         property: {select: {id: true, name: true, domain: true}},
-        crawlJob: {select: {id: true, status: true, startedAt: true, completedAt: true}},
-        issues: {
-          orderBy: [
-            {severity: "asc"},
-            {createdAt: "desc"},
-          ],
+        crawlJob: {
+          select: {
+            id: true,
+            status: true,
+            startedAt: true,
+            completedAt: true,
+            issues: {
+              orderBy: [
+                {severity: "asc"},
+                {createdAt: "desc"},
+              ],
+              select: {
+                id: true,
+                category: true,
+                severity: true,
+                title: true,
+                description: true,
+                recommendation: true,
+                url: true,
+                affectedUrls: true,
+                evidence: true,
+                createdAt: true,
+              },
+            },
+          },
         },
       },
     });
@@ -45,6 +64,8 @@ export async function GET(
       return apiErrorResponse("NOT_FOUND", "Audit not found.", 404, requestId);
     }
 
+    const issues = audit.crawlJob?.issues || [];
+
     return NextResponse.json(
       {
         data: {
@@ -52,20 +73,31 @@ export async function GET(
           propertyId: audit.propertyId,
           property: audit.property,
           crawlJobId: audit.crawlJobId,
-          crawlJob: audit.crawlJob,
+          crawlJob: audit.crawlJob ? {
+            id: audit.crawlJob.id,
+            status: audit.crawlJob.status,
+            startedAt: audit.crawlJob.startedAt?.toISOString() || null,
+            completedAt: audit.crawlJob.completedAt?.toISOString() || null,
+          } : null,
           status: audit.status,
-          score: audit.score,
-          issuesSummary: audit.issuesSummary,
-          issues: audit.issues.map((i) => ({
+          score: audit.overallScore,
+          issuesSummary: {
+            critical: audit.criticalCount,
+            high: audit.highCount,
+            medium: audit.mediumCount,
+            low: audit.lowCount,
+            info: audit.infoCount,
+          },
+          issues: issues.map((i) => ({
             id: i.id,
-            type: i.type,
+            type: i.category,
             severity: i.severity,
             title: i.title,
             description: i.description,
             recommendation: i.recommendation,
             url: i.url,
-            element: i.element,
-            metadata: i.metadata,
+            affectedUrls: i.affectedUrls,
+            metadata: i.evidence,
             createdAt: i.createdAt.toISOString(),
           })),
           pagesAnalyzed: audit.pagesAnalyzed,

@@ -63,7 +63,7 @@ export async function PATCH(
     const itemStatus = itemStatusMap[parsed.data.status];
     if (itemStatus) {
       await db.socialInboxItem.updateMany({
-        where: { workspaceId: auth.context.workspaceId, conversationId, status: { notIn: ["RESOLVED", "ARCHIVED"] } },
+        where: { workspaceId: auth.context.workspaceId, conversation: { id: conversationId }, status: { notIn: ["RESOLVED", "ARCHIVED"] } },
         data: { status: itemStatus, updatedAt: new Date() },
       });
     }

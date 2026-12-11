@@ -6,7 +6,7 @@ import {apiErrorResponse} from "@/lib/api-response";
 import type {ApiKeyScope} from "@/lib/api-keys";
 import {hashApiKey} from "@/lib/api-keys";
 
-export type ApiKeyContext={workspaceId:string;apiKeyId:string;scopes:string[]};
+export type ApiKeyContext={workspaceId:string;apiKeyId:string;userId:string;scopes:string[]};
 export type ApiKeyAuthResult={context:ApiKeyContext;response:null}|{context:null;response:Response};
 function constantTimeHexEqual(left:string,right:string){
   if(!/^[a-f0-9]{64}$/.test(left)||!/^[a-f0-9]{64}$/.test(right))return false;
@@ -19,7 +19,7 @@ export async function authenticateApiKey(request:Request,requiredScope:ApiKeySco
   if(!match)return {context:null,response:apiErrorResponse("UNAUTHENTICATED","A valid API key is required.",401,requestId)};
   const rawKey=match[1],prefix=match[2];
   const record=await db.workspaceApiKey.findUnique({where:{keyPrefix:prefix},select:{
-    id:true,workspaceId:true,keyHash:true,scopes:true,expiresAt:true,revokedAt:true,
+    id:true,workspaceId:true,keyHash:true,scopes:true,expiresAt:true,revokedAt:true,createdById:true,
   }});
   if(!record||record.revokedAt|| (record.expiresAt&&record.expiresAt<=new Date()) || !constantTimeHexEqual(record.keyHash,hashApiKey(rawKey))){
     return {context:null,response:apiErrorResponse("UNAUTHENTICATED","A valid API key is required.",401,requestId)};
@@ -35,5 +35,5 @@ export async function authenticateApiKey(request:Request,requiredScope:ApiKeySco
   }
   const usage=await db.workspaceApiKey.updateMany({where:{id:record.id,workspaceId:record.workspaceId,revokedAt:null,OR:[{expiresAt:null},{expiresAt:{gt:new Date()}}]},data:{lastUsedAt:new Date()}});
   if(usage.count!==1)return {context:null,response:apiErrorResponse("UNAUTHENTICATED","A valid API key is required.",401,requestId)};
-  return {context:{workspaceId:record.workspaceId,apiKeyId:record.id,scopes:record.scopes},response:null};
+  return {context:{workspaceId:record.workspaceId,apiKeyId:record.id,userId:record.createdById,scopes:record.scopes},response:null};
 }

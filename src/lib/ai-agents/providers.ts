@@ -96,7 +96,7 @@ export abstract class BaseModelProvider {
     }
   }
 
-  protected calculateCost(usage: { promptTokens: number; completionTokens: number }, capabilities: ModelCapabilities): number {
+  public calculateCost(usage: { promptTokens: number; completionTokens: number }, capabilities: ModelCapabilities): number {
     return (
       (usage.promptTokens / 1000) * capabilities.inputCostPer1kTokens +
       (usage.completionTokens / 1000) * capabilities.outputCostPer1kTokens

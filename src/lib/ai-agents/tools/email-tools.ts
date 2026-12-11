@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
 
 const prepareEmailDraftInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     subject: { type: "string" },
     preheader: { type: "string" },
@@ -27,7 +27,7 @@ export class PrepareEmailDraftTool extends BaseTool {
     category: "EMAIL" as const,
     inputSchema: prepareEmailDraftInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         id: { type: "string" },
         subject: { type: "string" },
@@ -49,23 +49,23 @@ export class PrepareEmailDraftTool extends BaseTool {
   };
 
   protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { subject, preheader, htmlContent, textContent, fromName, fromEmail, replyTo, tags, metadata } = input;
+    const { subject, preheaderText: preheader, htmlContent, textContent, fromName, fromEmail, replyTo, tags, metadata } = input;
     
     const campaign = await db.emailCampaign.create({
       data: {
         workspaceId: context.workspaceId,
         name: subject,
         subject,
-        preheader,
+        preheaderText: preheader,
         htmlContent,
         textContent: textContent || htmlContent.replace(/<[^>]*>/g, ""),
         fromName: fromName || "GrowthManager",
         fromEmail: fromEmail || "noreply@growthmanager.app",
         replyTo,
         status: "DRAFT",
-        tags: tags || [],
+        
         metadata: { ...metadata, agentId: context.agentId, createdBy: context.userId },
-        createdBy: context.userId,
+        createdById: context.userId,
       },
     });
 
@@ -85,7 +85,7 @@ export class PrepareEmailDraftTool extends BaseTool {
 }
 
 const searchAudienceInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     listId: { type: "string" },
     segmentId: { type: "string" },
@@ -106,12 +106,12 @@ export class SearchEligibleAudienceTool extends BaseTool {
     category: "EMAIL" as const,
     inputSchema: searchAudienceInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         subscribers: {
           type: "array",
           items: {
-            type: "object",
+            type: "object" as const,
             properties: {
               id: { type: "string" },
               email: { type: "string" },
@@ -173,16 +173,20 @@ export class SearchEligibleAudienceTool extends BaseTool {
         where,
         take: limit,
         skip: offset,
-        orderBy: { subscribedAt: "desc" },
+        orderBy: { createdAt: "desc" },
         select: {
           id: true,
-          email: true,
-          firstName: true,
-          lastName: true,
           status: true,
-          tags: true,
-          customFields: true,
-          subscribedAt: true,
+          source: true,
+          createdAt: true,
+          contact: {
+            select: {
+              id: true,
+              email: true,
+              firstName: true,
+              lastName: true,
+            },
+          },
         },
       }),
       db.emailSubscription.count({ where }),
@@ -193,7 +197,7 @@ export class SearchEligibleAudienceTool extends BaseTool {
 }
 
 const createCampaignInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     name: { type: "string" },
     subject: { type: "string" },
@@ -221,7 +225,7 @@ export class CreateEmailCampaignTool extends BaseTool {
     category: "EMAIL" as const,
     inputSchema: createCampaignInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         id: { type: "string" },
         name: { type: "string" },
@@ -245,7 +249,7 @@ export class CreateEmailCampaignTool extends BaseTool {
   };
 
   protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { name, subject, preheader, htmlContent, textContent, fromName, fromEmail, replyTo, listIds, segmentIds, scheduledAt, tags, metadata } = input;
+    const { name, subject, preheaderText: preheader, htmlContent, textContent, fromName, fromEmail, replyTo, listIds, segmentIds, scheduledAt, tags, metadata } = input;
     
     if (!listIds || listIds.length === 0) {
       throw new Error("At least one listId is required");
@@ -256,7 +260,7 @@ export class CreateEmailCampaignTool extends BaseTool {
         workspaceId: context.workspaceId,
         name,
         subject,
-        preheader,
+        preheaderText: preheader,
         htmlContent,
         textContent: textContent || htmlContent.replace(/<[^>]*>/g, ""),
         fromName: fromName || "GrowthManager",
@@ -264,9 +268,9 @@ export class CreateEmailCampaignTool extends BaseTool {
         replyTo,
         status: scheduledAt ? "SCHEDULED" : "DRAFT",
         scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
-        tags: tags || [],
-        metadata: { ...metadata, agentId: context.agentId, createdBy: context.userId, listIds, segmentIds },
-        createdBy: context.userId,
+        
+        metadata: { ...metadata, agentId: context.agentId, createdById: context.userId, listIds, segmentIds },
+        createdById: context.userId,
       },
     });
 
@@ -286,7 +290,7 @@ export class CreateEmailCampaignTool extends BaseTool {
 }
 
 const getDeliveryResultsInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     campaignId: { type: "string" },
     status: { type: "string", enum: ["QUEUED", "SENDING", "SENT", "DELIVERED", "BOUNCED", "COMPLAINED", "DEFERRED", "FAILED", "SUPPRESSED"] },
@@ -305,10 +309,10 @@ export class GetDeliveryResultsTool extends BaseTool {
     category: "EMAIL" as const,
     inputSchema: getDeliveryResultsInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         campaign: {
-          type: "object",
+          type: "object" as const,
           properties: {
             id: { type: "string" },
             name: { type: "string" },
@@ -316,7 +320,7 @@ export class GetDeliveryResultsTool extends BaseTool {
             status: { type: "string" },
             sentAt: { type: "string" },
             stats: {
-              type: "object",
+              type: "object" as const,
               properties: {
                 sent: { type: "number" },
                 delivered: { type: "number" },
@@ -332,7 +336,7 @@ export class GetDeliveryResultsTool extends BaseTool {
         deliveries: {
           type: "array",
           items: {
-            type: "object",
+            type: "object" as const,
             properties: {
               id: { type: "string" },
               email: { type: "string" },
@@ -390,7 +394,7 @@ export class GetDeliveryResultsTool extends BaseTool {
         orderBy: { sentAt: "desc" },
         select: {
           id: true,
-          email: true,
+          contactId: true,
           status: true,
           sentAt: true,
           deliveredAt: true,
@@ -404,7 +408,7 @@ export class GetDeliveryResultsTool extends BaseTool {
     ]);
 
     const stats = {
-      sent: await db.emailDelivery.count({ where: { campaignId, status: { in: ["SENT", "DELIVERED", "OPENED", "CLICKED"] } } }),
+      sent: await db.emailDelivery.count({ where: { campaignId, status: { in: ["SENT", "DELIVERED"] } } }),
       delivered: await db.emailDelivery.count({ where: { campaignId, status: "DELIVERED" } }),
       opened: await db.emailDelivery.count({ where: { campaignId, openedAt: { not: null } } }),
       clicked: await db.emailDelivery.count({ where: { campaignId, clickedAt: { not: null } } }),

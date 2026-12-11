@@ -5,9 +5,13 @@ import { apiErrorResponse, createRequestId, internalApiErrorResponse } from "@/l
 import { z } from "zod";
 import { Prisma, ReportStatus } from "@prisma/client";
 import { generateReport, createReportExport, exportReportToCsv } from "@/lib/analytics/reports";
+import type { ReportConfig } from "@/lib/analytics/reports";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const isoDatetimeRegex = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
+const isoDatetimeSchema = z.string().refine(val => isoDatetimeRegex.test(val), { message: "Invalid ISO datetime" });
 
 const listQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -22,11 +26,11 @@ const createReportSchema = z.object({
   reportType: z.enum(["traffic", "acquisition", "conversions", "revenue", "attribution", "campaigns", "social", "email"]),
   config: z.object({
     dateRange: z.object({
-      from: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/),
-      to: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/),
+      from: isoDatetimeSchema,
+      to: isoDatetimeSchema,
     }),
     timezone: z.string().default("UTC"),
-    filters: z.record(z.unknown()).optional(),
+    filters: z.record(z.string(), z.unknown()).optional(),
     metrics: z.array(z.string()).optional(),
     dimensions: z.array(z.string()).optional(),
     visualization: z.string().optional(),
@@ -43,11 +47,11 @@ const exportSchema = z.object({
   reportType: z.enum(["traffic", "acquisition", "conversions", "revenue", "attribution", "campaigns", "social", "email"]),
   config: z.object({
     dateRange: z.object({
-      from: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/),
-      to: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/),
+      from: isoDatetimeSchema,
+      to: isoDatetimeSchema,
     }),
     timezone: z.string().default("UTC"),
-    filters: z.record(z.unknown()).optional(),
+    filters: z.record(z.string(), z.unknown()).optional(),
     metrics: z.array(z.string()).optional(),
     dimensions: z.array(z.string()).optional(),
     visualization: z.string().optional(),
@@ -87,21 +91,7 @@ export async function GET(request: Request) {
           orderBy: { createdAt: "desc" },
           skip: (page - 1) * limit,
           take: limit,
-          select: {
-            id: true,
-            reportType: true,
-            format: true,
-            status: true,
-            fileSize: true,
-            rowCount: true,
-            errorMessage: true,
-            requestedById: true,
-            startedAt: true,
-            completedAt: true,
-            expiresAt: true,
-            createdAt: true,
-            savedReport: { select: { id: true, name: true } },
-          },
+          select: { id: true, reportType: true, format: true, status: true, fileSize: true, errorMessage: true, createdAt: true, completedAt: true },
         }),
         db.reportExport.count({ where }),
       ]);
@@ -116,31 +106,18 @@ export async function GET(request: Request) {
     const query = listQuerySchema.safeParse(Object.fromEntries(url.searchParams));
     if (!query.success) return apiErrorResponse("VALIDATION_ERROR", "Invalid query parameters.", 400, requestId);
 
-    const { page, limit, reportType, isScheduled } = query.data;
+    const { page, limit, reportType: queryReportType, isScheduled } = query.data;
     const where: Prisma.SavedReportWhereInput = { workspaceId: auth.context.workspaceId };
-    if (reportType) where.reportType = reportType;
+    if (queryReportType) where.reportType = queryReportType;
     if (isScheduled !== undefined) where.isScheduled = isScheduled;
 
     const [reports, total] = await Promise.all([
       db.savedReport.findMany({
         where,
-        orderBy: { updatedAt: "desc" },
+        orderBy: { createdAt: "desc" },
         skip: (page - 1) * limit,
         take: limit,
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          reportType: true,
-          config: true,
-          schedule: true,
-          isScheduled: true,
-          lastRunAt: true,
-          nextRunAt: true,
-          createdById: true,
-          createdAt: true,
-          updatedAt: true,
-        },
+        select: { id: true, name: true, reportType: true, isScheduled: true, createdAt: true, updatedAt: true },
       }),
       db.savedReport.count({ where }),
     ]);
@@ -172,7 +149,8 @@ export async function POST(request: Request) {
       if (!parsed.success) return apiErrorResponse("VALIDATION_ERROR", "Invalid export parameters.", 400, requestId);
 
       const { reportType, config, format, savedReportId } = parsed.data;
-      const configWithDates = {
+      const configWithDates: ReportConfig = {
+        reportType,
         ...config,
         dateRange: {
           from: new Date(config.dateRange.from),
@@ -186,11 +164,10 @@ export async function POST(request: Request) {
         reportType,
         format,
         configWithDates,
-        auth.context.apiKeyId // Using API key ID as requester
+        auth.context.apiKeyId
       );
 
       // Process export asynchronously (in production, use background job)
-      // For now, process synchronously for small reports
       try {
         const reportData = await generateReport(auth.context.workspaceId, configWithDates);
         if (format === "CSV") {
@@ -198,7 +175,7 @@ export async function POST(request: Request) {
         }
         await db.reportExport.update({
           where: { id: exportId },
-          data: { status: "COMPLETED", completedAt: new Date(), fileSize: 0 }, // fileSize would be actual in production
+          data: { status: "COMPLETED", completedAt: new Date(), fileSize: 0 },
         });
       } catch (error) {
         await db.reportExport.update({
@@ -208,8 +185,8 @@ export async function POST(request: Request) {
       }
 
       return NextResponse.json(
-        { data: { exportId, status: "PROCESSING" }, request_id: requestId },
-        { status: 202, headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } }
+        { data: { exportId }, request_id: requestId },
+        { headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } }
       );
     }
 
@@ -223,12 +200,12 @@ export async function POST(request: Request) {
       data: {
         workspaceId: auth.context.workspaceId,
         name,
-        description,
+        description: description ?? null,
         reportType,
         config: config as Prisma.InputJsonValue,
-        schedule: schedule as Prisma.InputJsonValue | null,
+        schedule: schedule ?? Prisma.DbNull,
         isScheduled: !!schedule,
-        nextRunAt: schedule ? new Date() : null, // Would calculate from cron in production
+        nextRunAt: schedule ? new Date() : null,
         createdById: auth.context.apiKeyId,
       },
       select: { id: true, name: true, reportType: true, isScheduled: true, createdAt: true },

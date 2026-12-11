@@ -1,5 +1,6 @@
 import {createHash, timingSafeEqual} from "node:crypto";
-import {EmailProvider, EmailProviderCredentials, SendEmailInput, SendEmailResult, EmailProviderHealth, EmailWebhookEvent, EmailDeliveryStatus} from "./base";
+import {EmailProvider, EmailProviderCredentials, SendEmailInput, SendEmailResult, EmailProviderHealth, EmailWebhookEvent} from "./base";
+import {EmailDeliveryStatus} from "@prisma/client";
 
 const RESEND_API_BASE = "https://api.resend.com";
 

@@ -1,8 +1,7 @@
 "use client";
 
-import {useState} from "react";
+import {useState, useEffect} from "react";
 import {useRouter} from "next/navigation";
-import {DashboardShell} from "@/components/dashboard-shell";
 import {ArrowLeft, Globe, CheckCircle, AlertCircle, Loader2} from "lucide-react";
 import Link from "next/link";
 
@@ -96,8 +95,7 @@ export default function NewSEOSitePage() {
 
   if (loading) {
     return (
-      <DashboardShell title="Add SEO Property" description="Connect a new website or property">
-        <div className="animate-pulse space-y-6 max-w-2xl">
+      <div className="animate-pulse space-y-6 max-w-2xl">
           <div className="rounded-lg border bg-card p-6">
             <div className="h-4 w-1/4 bg-muted rounded mb-4"></div>
             <div className="space-y-4">
@@ -107,13 +105,11 @@ export default function NewSEOSitePage() {
             </div>
           </div>
         </div>
-      </DashboardShell>
     );
   }
 
   return (
-    <DashboardShell title="Add SEO Property" description="Connect a new website or property for SEO tracking">
-      <div className="max-w-2xl">
+    <div className="max-w-2xl">
         <div className="mb-6 flex items-center gap-4">
           <Link href="/dashboard/seo/sites" className="p-2 hover:bg-accent rounded-lg">
             <ArrowLeft className="h-5 w-5" />
@@ -353,6 +349,5 @@ export default function NewSEOSitePage() {
           </div>
         </form>
       </div>
-    </DashboardShell>
   );
 }

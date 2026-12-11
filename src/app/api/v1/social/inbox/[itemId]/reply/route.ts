@@ -5,6 +5,7 @@ import { authenticateApiKey } from "@/lib/api-key-auth";
 import { apiErrorResponse, createRequestId, internalApiErrorResponse } from "@/lib/api-response";
 import { createInboxReply } from "@/lib/social-inbox/service";
 import { executeReply } from "@/lib/social-inbox/reply-moderation";
+import {Prisma} from "@prisma/client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -74,8 +75,8 @@ export async function POST(
           status: executionResult.success ? "SENT" : "FAILED",
           providerReplyId: executionResult.providerReplyId ?? null,
           errorCode: executionResult.errorCode ?? null,
-          errorMessage: executionResult.errorMessage ?? null,
-          sentAt: executionResult.success ? new Date() : null,
+          errorDetails: executionResult.errorMessage ? {message: executionResult.errorMessage} : Prisma.DbNull,
+          publishedAt: executionResult.success ? new Date() : null,
         },
       });
 
@@ -94,7 +95,7 @@ export async function POST(
             status: executionResult.success ? "SENT" : "FAILED",
             providerReplyId: executionResult.providerReplyId ?? null,
             errorCode: executionResult.errorCode ?? null,
-            errorMessage: executionResult.errorMessage ?? null,
+            errorDetails: executionResult.errorMessage ? {message: executionResult.errorMessage} : null,
             httpStatus: executionResult.httpStatus ?? null,
           }, 
           request_id: requestId 

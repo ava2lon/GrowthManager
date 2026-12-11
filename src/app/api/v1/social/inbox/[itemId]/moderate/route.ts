@@ -14,7 +14,7 @@ const moderateSchema = z.object({
   action: z.enum(["REPLY", "HIDE", "DELETE", "BLOCK_USER", "REPORT", "MARK_SPAM", "LIKE", "UNLIKE", "PIN", "UNPIN"]),
   targetType: z.string().trim().min(1).max(50),
   targetId: z.string().trim().min(1).max(128),
-  requestPayload: z.record(z.unknown()).optional(),
+  requestPayload: z.record(z.string(), z.unknown()).optional(),
   execute: z.boolean().default(false), // Whether to actually execute on provider
 }).strict();
 

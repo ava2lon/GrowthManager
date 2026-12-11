@@ -215,7 +215,7 @@ export default async function EditCampaignPage({params}: {params: Promise<{campa
                 defaultValue={campaign.htmlContent}
                 className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
               />
-              <p className="mt-1 text-xs text-slate-500">Use {{contactFirstName}}, {{contactLastName}}, {{contactEmail}} for personalization.</p>
+              <p className="mt-1 text-xs text-slate-500">Use &#123;&#123;contactFirstName&#125;&#125;, &#123;&#123;contactLastName&#125;&#125;, &#123;&#123;contactEmail&#125;&#125; for personalization.</p>
             </div>
             <div>
               <label htmlFor="textContent" className="block text-sm font-medium text-slate-700">Plain Text Content</label>

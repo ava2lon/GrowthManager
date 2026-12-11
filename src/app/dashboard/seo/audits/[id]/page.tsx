@@ -3,7 +3,6 @@
 import {useEffect, useState} from "react";
 import {useParams} from "next/navigation";
 import Link from "next/link";
-import {DashboardShell} from "@/components/dashboard-shell";
 import {ArrowLeft, FileText, CheckCircle, AlertCircle, XCircle, Info, Clock, Download, Globe, Link2, ExternalLink, ChevronDown, ChevronUp} from "lucide-react";
 
 interface SEOIssue {
@@ -139,8 +138,7 @@ export default function AuditDetailPage() {
 
   if (loading) {
     return (
-      <DashboardShell title="Audit Details" description="Technical SEO audit results">
-        <div className="animate-pulse space-y-6 max-w-4xl">
+      <div className="animate-pulse space-y-6 max-w-4xl">
           <div className="rounded-lg border bg-card p-6">
             <div className="h-4 w-1/4 bg-muted rounded mb-4"></div>
             <div className="space-y-4">
@@ -150,33 +148,28 @@ export default function AuditDetailPage() {
             </div>
           </div>
         </div>
-      </DashboardShell>
     );
   }
 
   if (error) {
     return (
-      <DashboardShell title="Audit Details" description="Technical SEO audit results">
-        <div className="rounded-lg border bg-destructive/10 p-6 text-destructive">
+      <div className="rounded-lg border bg-destructive/10 p-6 text-destructive">
           <p>Error loading audit: {error}</p>
           <Link href="/dashboard/seo/audits" className="mt-4 inline-block text-primary hover:underline">
             Back to audits
           </Link>
         </div>
-      </DashboardShell>
     );
   }
 
   if (!audit) {
     return (
-      <DashboardShell title="Audit Details" description="Technical SEO audit results">
-        <div className="rounded-lg border bg-destructive/10 p-6 text-destructive">
+      <div className="rounded-lg border bg-destructive/10 p-6 text-destructive">
           <p>Audit not found</p>
           <Link href="/dashboard/seo/audits" className="mt-4 inline-block text-primary hover:underline">
             Back to audits
           </Link>
         </div>
-      </DashboardShell>
     );
   }
 
@@ -189,8 +182,7 @@ export default function AuditDetailPage() {
   };
 
   return (
-    <DashboardShell title="Audit Details" description="Technical SEO audit results">
-      <div className="space-y-6 max-w-6xl">
+    <div className="space-y-6 max-w-6xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-4">
@@ -414,6 +406,5 @@ export default function AuditDetailPage() {
           </div>
         )}
       </div>
-    </DashboardShell>
   );
 }

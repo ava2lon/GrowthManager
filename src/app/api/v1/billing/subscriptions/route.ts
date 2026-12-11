@@ -40,7 +40,7 @@ const createSubscriptionSchema = z.object({
   billingInterval: z.enum(["MONTHLY", "ANNUAL"]).default("MONTHLY"),
   trialDays: z.number().int().min(0).max(365).optional(),
   paymentMethodId: z.string().optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function POST(request: Request) {

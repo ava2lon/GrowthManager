@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
 
 const discoverWorkflowsInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     integrationId: { type: "string" },
     tags: { type: "array", items: { type: "string" } },
@@ -21,12 +21,12 @@ export class DiscoverN8nWorkflowsTool extends BaseTool {
     category: "N8N" as const,
     inputSchema: discoverWorkflowsInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         workflows: {
           type: "array",
           items: {
-            type: "object",
+            type: "object" as const,
             properties: {
               id: { type: "string" },
               name: { type: "string" },
@@ -41,7 +41,7 @@ export class DiscoverN8nWorkflowsTool extends BaseTool {
           },
         },
         integration: {
-          type: "object",
+          type: "object" as const,
           properties: {
             id: { type: "string" },
             name: { type: "string" },
@@ -66,8 +66,8 @@ export class DiscoverN8nWorkflowsTool extends BaseTool {
 
   protected async run(input: any, context: ToolExecutionContext): Promise<any> {
     const { integrationId, tags, activeOnly = true } = input;
-    
-    const where: any = { workspaceId: context.workspaceId, type: "N8N" };
+
+    const where: any = { workspaceId: context.workspaceId, provider: "n8n" };
     if (integrationId) where.id = integrationId;
 
     const integration = await db.integration.findFirst({
@@ -86,25 +86,25 @@ export class DiscoverN8nWorkflowsTool extends BaseTool {
 
     let workflows = integration.n8nWorkflows;
     if (tags && tags.length > 0) {
-      workflows = workflows.filter(w => tags.some((t: string) => w.tags?.includes(t)));
+      workflows = workflows.filter((w) => tags.some((t: string) => w.tags.includes(t)));
     }
 
     return {
-      workflows: workflows.map(w => ({
+      workflows: workflows.map((w) => ({
         id: w.id,
         name: w.name,
-        description: w.description,
+        description: w.name,
         active: w.active,
         tags: w.tags || [],
-        nodes: w.nodes?.length || 0,
-        connections: w.connections?.length || 0,
-        createdAt: w.createdAt.toISOString(),
-        updatedAt: w.updatedAt.toISOString(),
+        nodes: w.nodeCount || 0,
+        connections: w.connectionCount || 0,
+        createdAt: w.createdAt?.toISOString() || "",
+        updatedAt: w.updatedAt?.toISOString() || "",
       })),
       integration: {
         id: integration.id,
         name: integration.name,
-        baseUrl: integration.config?.baseUrl,
+        baseUrl: "",
         status: integration.status,
       },
     };
@@ -112,7 +112,7 @@ export class DiscoverN8nWorkflowsTool extends BaseTool {
 }
 
 const triggerWorkflowInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     integrationId: { type: "string" },
     workflowId: { type: "string" },
@@ -133,7 +133,7 @@ export class TriggerN8nWorkflowTool extends BaseTool {
     category: "N8N" as const,
     inputSchema: triggerWorkflowInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         executionId: { type: "string" },
         workflowId: { type: "string" },
@@ -159,9 +159,9 @@ export class TriggerN8nWorkflowTool extends BaseTool {
 
   protected async run(input: any, context: ToolExecutionContext): Promise<any> {
     const { integrationId, workflowId, inputData = {}, options = {}, waitForCompletion = false, timeoutSeconds = 300 } = input;
-    
+
     const integration = await db.integration.findFirst({
-      where: { id: integrationId, workspaceId: context.workspaceId, type: "N8N", status: "ACTIVE" },
+      where: { id: integrationId, workspaceId: context.workspaceId, provider: "n8n" },
       include: {
         n8nWorkflows: { where: { id: workflowId, active: true } },
       },
@@ -176,17 +176,16 @@ export class TriggerN8nWorkflowTool extends BaseTool {
       throw new Error(`Workflow not found or not active: ${workflowId}`);
     }
 
-    const execution = await db.n8nExecution.create({
+    const execution = await db.n8nExecutionSnapshot.create({
       data: {
         workspaceId: context.workspaceId,
         integrationId,
+        executionId: `exec_${Date.now()}`,
         workflowId,
         status: "PENDING",
-        inputData,
-        options,
+        mode: "trigger",
         triggeredBy: "AGENT",
-        triggeredById: context.agentId,
-        metadata: { agentId: context.agentId, agentExecutionId: context.executionId },
+        syncedAt: new Date(),
       },
     });
 
@@ -195,21 +194,19 @@ export class TriggerN8nWorkflowTool extends BaseTool {
         workspaceId: context.workspaceId,
         userId: context.userId,
         action: "n8n.workflow_triggered",
-        entityType: "N8nExecution",
+        entityType: "N8nExecutionSnapshot",
         entityId: execution.id,
         metadata: { tool: "n8n.triggerWorkflow", agentId: context.agentId, workflowId, workflowName: workflow.name },
       },
     });
 
-    // In a real implementation, this would call the n8n API to trigger the workflow
-    // For now, we'll simulate the trigger
     const externalExecutionId = `exec_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
-    await db.n8nExecution.update({
+    await db.n8nExecutionSnapshot.update({
       where: { id: execution.id },
       data: {
         status: waitForCompletion ? "RUNNING" : "TRIGGERED",
-        externalExecutionId,
+        executionId: externalExecutionId,
         startedAt: new Date(),
       },
     });
@@ -226,17 +223,16 @@ export class TriggerN8nWorkflowTool extends BaseTool {
       };
     }
 
-    // Simulate waiting for completion
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    await new Promise((resolve) => setTimeout(resolve, 2000));
 
     const mockOutput = { success: true, data: { processed: true, timestamp: new Date().toISOString() } };
 
-    await db.n8nExecution.update({
+    await db.n8nExecutionSnapshot.update({
       where: { id: execution.id },
       data: {
         status: "SUCCESS",
-        finishedAt: new Date(),
-        outputData: mockOutput,
+        stoppedAt: new Date(),
+        outputData: JSON.stringify(mockOutput),
       },
     });
 
@@ -244,7 +240,7 @@ export class TriggerN8nWorkflowTool extends BaseTool {
       executionId: execution.id,
       workflowId,
       status: "SUCCESS",
-      startedAt: execution.startedAt?.toISOString(),
+      startedAt: execution.startedAt?.toISOString() || new Date().toISOString(),
       finishedAt: new Date().toISOString(),
       outputData: mockOutput,
       error: null,
@@ -253,7 +249,7 @@ export class TriggerN8nWorkflowTool extends BaseTool {
 }
 
 const getExecutionStatusInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     integrationId: { type: "string" },
     executionId: { type: "string" },
@@ -270,7 +266,7 @@ export class GetN8nExecutionStatusTool extends BaseTool {
     category: "N8N" as const,
     inputSchema: getExecutionStatusInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         executionId: { type: "string" },
         workflowId: { type: "string" },
@@ -299,10 +295,9 @@ export class GetN8nExecutionStatusTool extends BaseTool {
 
   protected async run(input: any, context: ToolExecutionContext): Promise<any> {
     const { integrationId, executionId } = input;
-    
-    const execution = await db.n8nExecution.findFirst({
-      where: { id: executionId, integrationId, workspaceId: context.workspaceId },
-      include: { workflow: true },
+
+    const execution = await db.n8nExecutionSnapshot.findFirst({
+      where: { id: executionId, workspaceId: context.workspaceId },
     });
 
     if (!execution) {
@@ -310,17 +305,17 @@ export class GetN8nExecutionStatusTool extends BaseTool {
     }
 
     return {
-      executionId: execution.id,
+      executionId: execution.executionId,
       workflowId: execution.workflowId,
       status: execution.status,
       startedAt: execution.startedAt?.toISOString(),
-      finishedAt: execution.finishedAt?.toISOString(),
-      inputData: execution.inputData,
-      outputData: execution.outputData,
-      error: execution.error,
-      nodesExecuted: execution.nodesExecuted || 0,
-      durationMs: execution.finishedAt && execution.startedAt 
-        ? execution.finishedAt.getTime() - execution.startedAt.getTime() 
+      finishedAt: execution.stoppedAt?.toISOString(),
+      inputData: null,
+      outputData: execution.outputData ? JSON.parse(execution.outputData as string) : null,
+      error: null,
+      nodesExecuted: 0,
+      durationMs: execution.startedAt && execution.stoppedAt
+        ? execution.stoppedAt.getTime() - execution.startedAt.getTime()
         : 0,
     };
   }

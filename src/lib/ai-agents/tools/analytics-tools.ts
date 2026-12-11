@@ -1,9 +1,10 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext } from "../tools";
+import { AnalyticsEventType } from "@prisma/client";
 
 const getWorkspaceAnalyticsInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     startDate: { type: "string", format: "date-time" },
     endDate: { type: "string", format: "date-time" },
@@ -23,10 +24,10 @@ export class GetWorkspaceAnalyticsTool extends BaseTool {
     category: "ANALYTICS" as const,
     inputSchema: getWorkspaceAnalyticsInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         summary: {
-          type: "object",
+          type: "object" as const,
           properties: {
             totalVisitors: { type: "number" },
             totalSessions: { type: "number" },
@@ -41,7 +42,7 @@ export class GetWorkspaceAnalyticsTool extends BaseTool {
         timeSeries: {
           type: "array",
           items: {
-            type: "object",
+            type: "object" as const,
             properties: {
               date: { type: "string" },
               visitors: { type: "number" },
@@ -55,7 +56,7 @@ export class GetWorkspaceAnalyticsTool extends BaseTool {
         byChannel: {
           type: "array",
           items: {
-            type: "object",
+            type: "object" as const,
             properties: {
               channel: { type: "string" },
               visitors: { type: "number" },
@@ -68,7 +69,7 @@ export class GetWorkspaceAnalyticsTool extends BaseTool {
         byCampaign: {
           type: "array",
           items: {
-            type: "object",
+            type: "object" as const,
             properties: {
               campaignId: { type: "string" },
               campaignName: { type: "string" },
@@ -96,32 +97,33 @@ export class GetWorkspaceAnalyticsTool extends BaseTool {
 
   protected async run(input: any, context: ToolExecutionContext): Promise<any> {
     const { startDate, endDate, metrics, groupBy = "day", filters } = input;
-    
+
     const start = startDate ? new Date(startDate) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const end = endDate ? new Date(endDate) : new Date();
 
     const events = await db.analyticsEvent.findMany({
       where: {
         workspaceId: context.workspaceId,
-        timestamp: { gte: start, lte: end },
+        occurredAt: { gte: start, lte: end },
         ...(filters || {}),
       },
-      orderBy: { timestamp: "asc" },
+      orderBy: { occurredAt: "asc" },
       take: 10000,
     });
 
-    const conversions = await db.conversionEvent.findMany({
+    const conversions = await db.analyticsEvent.findMany({
       where: {
         workspaceId: context.workspaceId,
-        timestamp: { gte: start, lte: end },
+        eventType: { in: ["CONVERSION", "DEAL_WON", "LEAD_CONVERTED", "SIGNUP", "REVENUE"] },
+        occurredAt: { gte: start, lte: end },
       },
       take: 10000,
     });
 
-    const revenue = await db.revenueEvent.findMany({
+    const revenueEvents = await db.revenueEvent.findMany({
       where: {
         workspaceId: context.workspaceId,
-        timestamp: { gte: start, lte: end },
+        occurredAt: { gte: start, lte: end },
       },
       take: 10000,
     });
@@ -129,19 +131,19 @@ export class GetWorkspaceAnalyticsTool extends BaseTool {
     const summary = {
       totalVisitors: new Set(events.map(e => e.visitorId).filter(Boolean)).size,
       totalSessions: new Set(events.map(e => e.sessionId).filter(Boolean)).size,
-      totalPageviews: events.filter(e => e.eventType === "pageview").length,
+      totalPageviews: events.filter(e => e.eventType === AnalyticsEventType.PAGE_VIEW).length,
       bounceRate: 0,
       avgSessionDuration: 0,
       conversions: conversions.length,
       conversionRate: 0,
-      revenue: revenue.reduce((sum, r) => sum + Number(r.amount || 0), 0),
+      revenue: revenueEvents.reduce((sum, r) => sum + Number(r.amountUsd || 0), 0),
     };
 
     if (summary.totalSessions > 0) {
       const bounceSessions = events
-        .filter(e => e.eventType === "pageview")
+        .filter(e => e.eventType === AnalyticsEventType.PAGE_VIEW)
         .reduce((acc, e) => {
-          const key = e.sessionId;
+          const key = e.sessionId || "";
           acc[key] = (acc[key] || 0) + 1;
           return acc;
         }, {} as Record<string, number>);
@@ -150,45 +152,42 @@ export class GetWorkspaceAnalyticsTool extends BaseTool {
     }
 
     const timeSeriesMap = new Map<string, { visitors: Set<string>; sessions: Set<string>; pageviews: number; conversions: number; revenue: number }>();
-    
+
     for (const event of events) {
-      const dateKey = event.timestamp.toISOString().split("T")[0];
+      const dateKey = event.occurredAt.toISOString().split("T")[0];
       if (!timeSeriesMap.has(dateKey)) {
         timeSeriesMap.set(dateKey, { visitors: new Set(), sessions: new Set(), pageviews: 0, conversions: 0, revenue: 0 });
       }
       const entry = timeSeriesMap.get(dateKey)!;
       if (event.visitorId) entry.visitors.add(event.visitorId);
       if (event.sessionId) entry.sessions.add(event.sessionId);
-      if (event.eventType === "pageview") entry.pageviews++;
+      if (event.eventType === AnalyticsEventType.PAGE_VIEW) entry.pageviews++;
     }
 
     for (const conv of conversions) {
-      const dateKey = conv.timestamp.toISOString().split("T")[0];
+      const dateKey = conv.occurredAt.toISOString().split("T")[0];
       if (timeSeriesMap.has(dateKey)) {
         timeSeriesMap.get(dateKey)!.conversions++;
       }
     }
 
-    for (const rev of revenue) {
-      const dateKey = rev.timestamp.toISOString().split("T")[0];
+    for (const rev of revenueEvents) {
+      const dateKey = rev.occurredAt.toISOString().split("T")[0];
       if (timeSeriesMap.has(dateKey)) {
-        timeSeriesMap.get(dateKey)!.revenue += Number(rev.amount || 0);
+        timeSeriesMap.get(dateKey)!.revenue += Number(rev.amountUsd || 0);
       }
     }
 
-    const timeSeries = Array.from(timeSeriesMap.entries())
-      .map(([date, data]) => ({
-        date,
-        visitors: data.visitors.size,
-        sessions: data.sessions.size,
-        pageviews: data.pageviews,
-        conversions: data.conversions,
-        revenue: data.revenue,
-      }))
-      .sort((a, b) => a.date.localeCompare(b.date));
+    const timeSeries = Array.from(timeSeriesMap.entries()).map(([date, entry]) => ({
+      date,
+      visitors: entry.visitors.size,
+      sessions: entry.sessions.size,
+      pageviews: entry.pageviews,
+      conversions: entry.conversions,
+      revenue: entry.revenue,
+    }));
 
     const channelMap = new Map<string, { visitors: Set<string>; sessions: Set<string>; conversions: number; revenue: number }>();
-    
     for (const event of events) {
       const channel = event.channel || "direct";
       if (!channelMap.has(channel)) {
@@ -206,53 +205,54 @@ export class GetWorkspaceAnalyticsTool extends BaseTool {
       }
     }
 
-    for (const rev of revenue) {
-      const channel = rev.channel || "direct";
+    for (const rev of revenueEvents) {
+      const channel = rev.currency || "direct";
       if (channelMap.has(channel)) {
-        channelMap.get(channel)!.revenue += Number(rev.amount || 0);
+        channelMap.get(channel)!.revenue += Number(rev.amountUsd || 0);
       }
     }
 
-    const byChannel = Array.from(channelMap.entries()).map(([channel, data]) => ({
+    const byChannel = Array.from(channelMap.entries()).map(([channel, entry]) => ({
       channel,
-      visitors: data.visitors.size,
-      sessions: data.sessions.size,
-      conversions: data.conversions,
-      revenue: data.revenue,
+      visitors: entry.visitors.size,
+      sessions: entry.sessions.size,
+      conversions: entry.conversions,
+      revenue: entry.revenue,
     }));
 
-    const campaignMap = new Map<string, { name: string; visitors: Set<string>; sessions: Set<string>; conversions: number; revenue: number }>();
-    
+    const campaignMap = new Map<string, { campaignId: string; campaignName: string; visitors: Set<string>; sessions: Set<string>; conversions: number; revenue: number }>();
     for (const event of events) {
-      if (event.campaignId) {
-        if (!campaignMap.has(event.campaignId)) {
-          campaignMap.set(event.campaignId, { name: event.campaignName || event.campaignId, visitors: new Set(), sessions: new Set(), conversions: 0, revenue: 0 });
-        }
-        const entry = campaignMap.get(event.campaignId)!;
-        if (event.visitorId) entry.visitors.add(event.visitorId);
-        if (event.sessionId) entry.sessions.add(event.sessionId);
+      const campaignId = event.utmCampaign || "unknown";
+      if (!campaignMap.has(campaignId)) {
+        campaignMap.set(campaignId, { campaignId, campaignName: campaignId, visitors: new Set(), sessions: new Set(), conversions: 0, revenue: 0 });
       }
+      const entry = campaignMap.get(campaignId)!;
+      if (event.visitorId) entry.visitors.add(event.visitorId);
+      if (event.sessionId) entry.sessions.add(event.sessionId);
     }
 
     for (const conv of conversions) {
-      if (conv.campaignId && campaignMap.has(conv.campaignId)) {
-        campaignMap.get(conv.campaignId)!.conversions++;
+      const campaignId = conv.utmCampaign || "unknown";
+      if (campaignMap.has(campaignId)) {
+        campaignMap.get(campaignId)!.conversions++;
       }
     }
 
-    for (const rev of revenue) {
-      if (rev.campaignId && campaignMap.has(rev.campaignId)) {
-        campaignMap.get(rev.campaignId)!.revenue += Number(rev.amount || 0);
+    for (const rev of revenueEvents) {
+      const campaignId = rev.metadata as { campaignId?: string } | null;
+      const cid = campaignId?.campaignId || "unknown";
+      if (campaignMap.has(cid)) {
+        campaignMap.get(cid)!.revenue += Number(rev.amountUsd || 0);
       }
     }
 
-    const byCampaign = Array.from(campaignMap.entries()).map(([campaignId, data]) => ({
-      campaignId,
-      campaignName: data.name,
-      visitors: data.visitors.size,
-      sessions: data.sessions.size,
-      conversions: data.conversions,
-      revenue: data.revenue,
+    const byCampaign = Array.from(campaignMap.entries()).map(([_, entry]) => ({
+      campaignId: entry.campaignId,
+      campaignName: entry.campaignName,
+      visitors: entry.visitors.size,
+      sessions: entry.sessions.size,
+      conversions: entry.conversions,
+      revenue: entry.revenue,
     }));
 
     return { summary, timeSeries, byChannel, byCampaign };
@@ -260,63 +260,63 @@ export class GetWorkspaceAnalyticsTool extends BaseTool {
 }
 
 const generateReportInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
-    reportType: { type: "string", enum: ["traffic", "conversions", "revenue", "attribution", "campaign", "custom"] },
+    reportType: { type: "string", enum: ["traffic", "acquisition", "conversions", "revenue", "attribution", "campaigns", "social", "email"] },
     name: { type: "string" },
     description: { type: "string" },
     startDate: { type: "string", format: "date-time" },
     endDate: { type: "string", format: "date-time" },
-    config: { type: "object" },
-    format: { type: "string", enum: ["json", "csv", "pdf"], default: "json" },
+    format: { type: "string", enum: ["CSV", "JSON"] },
     scheduledCron: { type: "string" },
   },
-  required: ["reportType", "name", "startDate", "endDate"],
+  required: [],
   additionalProperties: false,
 };
 
 export class GenerateReportTool extends BaseTool {
   readonly definition = {
     name: "analytics.generateReport",
-    displayName: "Generate Analytics Report",
-    description: "Generate a custom analytics report",
+    displayName: "Generate Report",
+    description: "Generate a scheduled or on-demand report",
     category: "ANALYTICS" as const,
     inputSchema: generateReportInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         id: { type: "string" },
         name: { type: "string" },
         type: { type: "string" },
         status: { type: "string" },
-        fileUrl: { type: "string" },
         generatedAt: { type: "string" },
       },
     },
     timeoutSeconds: 60,
-    maxRetries: 1,
-    rateLimitPerMinute: 10,
+    maxRetries: 2,
+    rateLimitPerMinute: 5,
     requiresApproval: false,
     requiredPermissions: ["analytics.read"],
     sensitiveAction: false,
     idempotent: false,
     handler: "analytics.generateReport",
     handlerConfig: {},
-    tags: ["analytics", "report", "generate"],
+    tags: ["analytics", "report"],
     version: 1,
   };
 
   protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { reportType, name, description, startDate, endDate, config, format = "json", scheduledCron } = input;
-    
+    const { reportType, name, description, startDate, endDate, format, scheduledCron, config } = input;
+
     const report = await db.savedReport.create({
       data: {
         workspaceId: context.workspaceId,
         name,
-        description,
-        type: reportType,
-        config: { ...config, startDate, endDate, format },
-        createdBy: context.userId,
+        description: description ?? null,
+        reportType,
+        config: { ...(config as any), startDate, endDate, format },
+        isScheduled: !!scheduledCron,
+        nextRunAt: scheduledCron ? new Date() : null,
+        createdById: context.userId,
       },
     });
 
@@ -331,12 +331,12 @@ export class GenerateReportTool extends BaseTool {
       },
     });
 
-    return { id: report.id, name: report.name, type: report.type, status: "PENDING", generatedAt: report.createdAt.toISOString() };
+    return { id: report.id, name: report.name, type: report.reportType, status: "PENDING", generatedAt: report.createdAt.toISOString() };
   }
 }
 
 const analyzeAttributionInputSchema = {
-  type: "object",
+  type: "object" as const,
   properties: {
     conversionId: { type: "string" },
     lookbackDays: { type: "number", minimum: 1, maximum: 365, default: 30 },
@@ -354,12 +354,12 @@ export class AnalyzeAttributionTool extends BaseTool {
     category: "ANALYTICS" as const,
     inputSchema: analyzeAttributionInputSchema,
     outputSchema: {
-      type: "object",
+      type: "object" as const,
       properties: {
         attribution: {
           type: "array",
           items: {
-            type: "object",
+            type: "object" as const,
             properties: {
               touchpointId: { type: "string" },
               channel: { type: "string" },
@@ -391,35 +391,48 @@ export class AnalyzeAttributionTool extends BaseTool {
 
   protected async run(input: any, context: ToolExecutionContext): Promise<any> {
     const { conversionId, lookbackDays = 30, model = "linear" } = input;
-    
-    const where: any = { workspaceId: context.workspaceId };
-    
+
+    const where: Record<string, any> = { workspaceId: context.workspaceId };
+
     if (conversionId) {
       where.id = conversionId;
     }
 
-    const conversions = await db.conversionEvent.findMany({
+    const conversions = await db.analyticsEvent.findMany({
       where: {
         ...where,
-        timestamp: { gte: new Date(Date.now() - lookbackDays * 24 * 60 * 60 * 1000) },
-      },
-      include: {
-        touchpoints: {
-          orderBy: { timestamp: "asc" },
-        },
+        eventType: { in: ["CONVERSION", "DEAL_WON", "LEAD_CONVERTED", "SIGNUP", "REVENUE"] },
+        occurredAt: { gte: new Date(Date.now() - lookbackDays * 24 * 60 * 60 * 1000) },
       },
       take: 1000,
     });
 
-    const attribution = [];
+    const attribution: Array<{
+      touchpointId: string;
+      channel: string;
+      campaignId: string;
+      campaignName: string;
+      timestamp: string;
+      weight: number;
+      revenue: number;
+    }> = [];
     let totalRevenue = 0;
     let totalConversions = 0;
 
     for (const conv of conversions) {
       totalConversions++;
-      totalRevenue += Number(conv.value || 0);
-      
-      const touchpoints = conv.touchpoints;
+      totalRevenue += Number(conv.conversionValue || 0);
+
+      const touchpoints = await db.analyticsEvent.findMany({
+        where: {
+          workspaceId: context.workspaceId,
+          sessionId: conv.sessionId,
+          occurredAt: { lte: conv.occurredAt },
+        },
+        orderBy: { occurredAt: "asc" },
+        take: 100,
+      });
+
       if (touchpoints.length === 0) continue;
 
       let weights: number[];
@@ -432,7 +445,7 @@ export class AnalyzeAttributionTool extends BaseTool {
       } else if (model === "time_decay") {
         const halfLife = 7 * 24 * 60 * 60 * 1000;
         const now = Date.now();
-        const rawWeights = touchpoints.map(tp => Math.exp(-(now - tp.timestamp.getTime()) / halfLife));
+        const rawWeights = touchpoints.map(tp => Math.exp(-(now - tp.occurredAt.getTime()) / halfLife));
         const sum = rawWeights.reduce((a, b) => a + b, 0);
         weights = rawWeights.map(w => w / sum);
       } else if (model === "position_based") {
@@ -448,12 +461,12 @@ export class AnalyzeAttributionTool extends BaseTool {
       touchpoints.forEach((tp, i) => {
         attribution.push({
           touchpointId: tp.id,
-          channel: tp.channel,
-          campaignId: tp.campaignId,
-          campaignName: tp.campaignName,
-          timestamp: tp.timestamp.toISOString(),
+          channel: tp.channel || "direct",
+          campaignId: tp.utmCampaign || "",
+          campaignName: tp.utmCampaign || "",
+          timestamp: tp.occurredAt.toISOString(),
           weight: weights[i],
-          revenue: Number(conv.value || 0) * weights[i],
+          revenue: Number(conv.conversionValue || 0) * weights[i],
         });
       });
     }

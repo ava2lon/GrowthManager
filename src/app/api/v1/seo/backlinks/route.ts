@@ -5,7 +5,7 @@ import {getWorkspaceContext} from "@/lib/workspace-access";
 import {backlinkImportSchema} from "@/lib/seo/validation";
 import {authenticateApiKey} from "@/lib/api-key-auth";
 import {claimApiIdempotency, releaseApiIdempotencyClaim} from "@/lib/api-idempotency";
-import {v4 as uuidv4} from "crypto";
+import {randomUUID as uuidv4} from "crypto";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 

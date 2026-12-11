@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import "server-only";
 import {db} from "@/lib/db";
 import {requireWorkspaceRole} from "@/lib/workspace";
@@ -146,7 +147,7 @@ export async function createSubscription(input: CreateSubscriptionInput): Promis
         metadata: {
           ...priceMetadata,
           [priceKey]: providerPriceId,
-        },
+        } as Prisma.InputJsonValue,
       },
     });
   }
@@ -183,7 +184,7 @@ export async function createSubscription(input: CreateSubscriptionInput): Promis
       gracePeriodEndsAt: trialEnd ? new Date(trialEnd.getTime() + config.paymentGracePeriodDays * 24 * 60 * 60 * 1000) : null,
       priceCents: input.billingInterval === "MONTHLY" ? plan.monthlyPriceCents : plan.annualPriceCents,
       currency: plan.currency,
-      metadata: input.metadata ?? {},
+      metadata: (input.metadata ?? {}) as Prisma.InputJsonValue,
     },
   });
 
@@ -660,7 +661,7 @@ export async function recordUsage(input: UsageRecordInput): Promise<{success: bo
         referenceType: input.referenceType,
         periodStart,
         periodEnd,
-        metadata: input.metadata ?? {},
+        metadata: (input.metadata ?? {}) as Prisma.InputJsonValue,
       },
     });
   } catch (error) {

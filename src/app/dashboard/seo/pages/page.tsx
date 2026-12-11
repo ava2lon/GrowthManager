@@ -2,7 +2,6 @@
 
 import {useEffect, useState} from "react";
 import Link from "next/link";
-import {DashboardShell} from "@/components/dashboard-shell";
 import {Search, Globe, FileText, AlertCircle, CheckCircle, ExternalLink, Download, Filter, ChevronDown, ChevronUp} from "lucide-react";
 
 interface SEOPage {
@@ -97,14 +96,13 @@ export default function SEOPagesPage() {
 
   const getIndexableBadge = (indexable: boolean) => {
     return indexable
-      ? <CheckCircle className="h-4 w-4 text-green-600" title="Indexable" />
-      : <AlertCircle className="h-4 w-4 text-red-600" title="Not Indexable" />;
+      ? <span title="Indexable"><CheckCircle className="h-4 w-4 text-green-600" /></span>
+      : <span title="Not Indexable"><AlertCircle className="h-4 w-4 text-red-600" /></span>;
   };
 
   if (loading) {
     return (
-      <DashboardShell title="SEO Pages" description="Page-level SEO data and on-page analysis">
-        <div className="space-y-4">
+      <div className="space-y-4">
           {[1, 2, 3].map((i) => (
             <div key={i} className="rounded-lg border bg-card p-4 animate-pulse">
               <div className="h-4 w-1/4 bg-muted rounded mb-2"></div>
@@ -112,23 +110,19 @@ export default function SEOPagesPage() {
             </div>
           ))}
         </div>
-      </DashboardShell>
     );
   }
 
   if (error) {
     return (
-      <DashboardShell title="SEO Pages" description="Page-level SEO data and on-page analysis">
-        <div className="rounded-lg border bg-destructive/10 p-6 text-destructive">
+      <div className="rounded-lg border bg-destructive/10 p-6 text-destructive">
           <p>Error loading pages: {error}</p>
         </div>
-      </DashboardShell>
     );
   }
 
   return (
-    <DashboardShell title="SEO Pages" description="Page-level SEO data and on-page analysis">
-      <div className="space-y-6">
+    <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-xl font-semibold">Pages</h2>
@@ -283,6 +277,5 @@ export default function SEOPagesPage() {
           </div>
         )}
       </div>
-    </DashboardShell>
   );
 }

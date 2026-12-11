@@ -69,7 +69,7 @@ export default async function UsagePage() {
           <div className="space-y-4">
             {usageSummary.usage.map((u) => {
               const percentage = u.limit ? Math.min(100, (u.used / u.limit) * 100) : 0;
-              const isOverage = u.overage;
+              const isOverage = u.limit && u.used > u.limit;
               const isNearLimit = u.limit && percentage >= 80 && !isOverage;
               
               return (

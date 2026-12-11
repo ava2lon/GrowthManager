@@ -5,6 +5,7 @@ import {getWebsiteWorkspaceContext} from "@/lib/websites/access";
 import {authenticateApiKey} from "@/lib/api-key-auth";
 import {claimApiIdempotency, completeApiIdempotency, releaseApiIdempotencyClaim} from "@/lib/api-idempotency";
 import {hasMinimumWorkspaceRole} from "@/lib/workspace-access";
+import {Prisma} from "@prisma/client";
 import {z} from "zod";
 
 export const runtime = "nodejs";
@@ -19,7 +20,7 @@ const emailTemplateCreateSchema = z.object({
   subject: z.string().trim().min(1).max(200).optional(),
   htmlContent: z.string().min(1),
   textContent: z.string().optional(),
-  variables: z.unknown().optional(),
+  variables: z.record(z.string(), z.unknown()).optional(),
 }).strict();
 
 const emailTemplateQuerySchema = z.object({
@@ -201,7 +202,7 @@ export async function POST(request: Request) {
         subject: parsed.data.subject,
         htmlContent: parsed.data.htmlContent,
         textContent: parsed.data.textContent,
-        variables: parsed.data.variables,
+        variables: (parsed.data.variables ?? Prisma.DbNull) as Prisma.InputJsonValue,
         createdById: userId ?? undefined,
       },
     });

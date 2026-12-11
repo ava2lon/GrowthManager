@@ -1,6 +1,8 @@
+import type { Prisma } from "@prisma/client";
 import {db} from "@/lib/db";
 import {encryptIntegrationCredentials, decryptIntegrationCredentials} from "@/lib/integration-crypto";
-import {getEmailProvider, ResendProvider, SendEmailInput, EmailDeliveryStatus} from "./providers";
+import {getEmailProvider, ResendProvider, SendEmailInput} from "./providers";
+import {EmailDeliveryStatus} from "@prisma/client";
 import {generateUnsubscribeToken, verifyUnsubscribeToken} from "./tokens";
 import {nanoid} from "nanoid";
 
@@ -95,7 +97,7 @@ export async function updateEmailList(listId: string, workspaceId: string, data:
       name: data.name,
       description: data.description,
       type: data.type,
-      filterJson: data.filterJson,
+      filterJson: (data.filterJson ?? null) as Prisma.InputJsonValue | null,
       updatedAt: new Date(),
     },
   });
@@ -107,7 +109,7 @@ export async function updateEmailList(listId: string, workspaceId: string, data:
       action: "email.list.updated",
       entityType: "email_list",
       entityId: list.id,
-      metadata: data,
+      metadata: (data ?? {}) as Prisma.InputJsonValue,
     },
   });
 
@@ -236,7 +238,7 @@ export async function updateCampaign(campaignId: string, workspaceId: string, da
       action: "email.campaign.updated",
       entityType: "email_campaign",
       entityId: campaign.id,
-      metadata: data,
+      metadata: (data ?? {}) as Prisma.InputJsonValue,
     },
   });
 
@@ -278,7 +280,7 @@ async function getResendIntegration(workspaceId: string) {
     throw new Error("No connected Resend integration found");
   }
 
-  const credentials = decryptIntegrationCredentials(integration.credentialsEncrypted, workspaceId, integration.id);
+  const credentials = decryptIntegrationCredentials(integration.credentialsEncrypted, workspaceId, integration.id) as EmailProviderCredentials;
   if (typeof credentials.apiKey !== "string" || typeof credentials.fromEmail !== "string") {
     throw new Error("Resend credentials incomplete");
   }
@@ -415,9 +417,9 @@ async function processDeliveries(
   campaignId: string,
   workspaceId: string,
   integrationId: string,
-  credentials: Record<string, unknown>,
+  credentials: EmailProviderCredentials,
   provider: ResendProvider,
-  deliveries: {id: string; contactId: string; email: string; subscriptionId?: string}[]
+  deliveries: {id: string; contactId: string; email: string; subscriptionId?: string; idempotencyKey: string}[]
 ) {
   const campaign = await db.emailCampaign.findUnique({where: {id: campaignId}});
   if (!campaign) return;
@@ -535,7 +537,7 @@ export async function subscribeContact(input: SubscribeContactInput) {
       // Resubscribe
       return db.emailSubscription.update({
         where: {id: existing.id},
-        data: {status: doubleOptIn ? "PENDING_CONFIRMATION" : "SUBSCRIBED", confirmedAt: doubleOptIn ? null : new Date(), unsubscribedAt: null, preferences, metadata, source, sourceId},
+        data: {status: doubleOptIn ? "PENDING_CONFIRMATION" : "SUBSCRIBED", confirmedAt: doubleOptIn ? null : new Date(), unsubscribedAt: null, preferences: (preferences ?? null) as Prisma.InputJsonValue | null, metadata: (metadata ?? null) as Prisma.InputJsonValue | null, source, sourceId},
       });
     }
     return existing;
@@ -555,8 +557,8 @@ export async function subscribeContact(input: SubscribeContactInput) {
       sourceId,
       confirmedAt: doubleOptIn ? null : new Date(),
       doubleOptIn,
-      preferences,
-      metadata,
+      preferences: (preferences ?? null) as Prisma.InputJsonValue | null,
+      metadata: (metadata ?? null) as Prisma.InputJsonValue | null,
       unsubscribeToken,
       unsubscribeTokenExpiresAt,
     },

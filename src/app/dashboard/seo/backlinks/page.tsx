@@ -2,7 +2,6 @@
 
 import {useEffect, useState} from "react";
 import Link from "next/link";
-import {DashboardShell} from "@/components/dashboard-shell";
 import {Plus, Search, Globe, Link2, Download, Upload, Loader2, AlertCircle, FileText, Filter, CheckCircle, ExternalLink, Target} from "lucide-react";
 
 interface BacklinkRecord {
@@ -163,8 +162,7 @@ export default function SEOBacklinksPage() {
 
   if (loading) {
     return (
-      <DashboardShell title="Backlinks" description="Backlink profile analysis and management">
-        <div className="space-y-4">
+      <div className="space-y-4">
           {[1, 2, 3].map((i) => (
             <div key={i} className="rounded-lg border bg-card p-4 animate-pulse">
               <div className="h-4 w-1/4 bg-muted rounded mb-2"></div>
@@ -172,17 +170,14 @@ export default function SEOBacklinksPage() {
             </div>
           ))}
         </div>
-      </DashboardShell>
     );
   }
 
   if (error) {
     return (
-      <DashboardShell title="Backlinks" description="Backlink profile analysis and management">
-        <div className="rounded-lg border bg-destructive/10 p-6 text-destructive">
+      <div className="rounded-lg border bg-destructive/10 p-6 text-destructive">
           <p>Error loading backlinks: {error}</p>
         </div>
-      </DashboardShell>
     );
   }
 
@@ -197,8 +192,7 @@ export default function SEOBacklinksPage() {
   };
 
   return (
-    <DashboardShell title="Backlinks" description="Backlink profile analysis and management">
-      <div className="space-y-6">
+    <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-xl font-semibold">Backlinks</h2>
@@ -440,7 +434,6 @@ https://example.com/page,https://mysite.com/post,"Best tools",example.com,DOFOLL
           </div>
         )}
       </div>
-    </DashboardShell>
   );
 }
 

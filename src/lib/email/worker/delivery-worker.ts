@@ -8,7 +8,6 @@ const BATCH_SIZE = 50;
 const MAX_RETRIES = 3;
 const BASE_RETRY_DELAY_MS = 60_000; // 1 minute
 const MAX_RETRY_DELAY_MS = 24 * 60 * 60_000; // 24 hours
-const LOCK_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 interface DeliveryJob {
   id: string;
@@ -48,16 +47,13 @@ function calculateRetryDelay(attempt: number, deliveryId: string): number {
 }
 
 async function claimDelivery(workspaceId: string, deliveryId: string, now: Date): Promise<DeliveryJob | null> {
-  const staleLock = new Date(now.getTime() - LOCK_TTL_MS);
-
   const claimed = await db.$transaction(async (tx) => {
     const delivery = await tx.emailDelivery.findFirst({
       where: {
         id: deliveryId,
         workspaceId,
-        status: {in: ["QUEUED", "RETRY", "SENDING"]},
+        status: "QUEUED",
         nextRetryAt: {lte: now},
-        OR: [{lockedAt: null}, {lockedAt: {lte: staleLock}}],
       },
       select: {
         id: true,
@@ -97,8 +93,7 @@ async function claimDelivery(workspaceId: string, deliveryId: string, now: Date)
     await tx.emailDelivery.update({
       where: {id: deliveryId, workspaceId},
       data: {
-        status: "PROCESSING",
-        lockedAt: now,
+        status: "SENDING",
         retryCount: {increment: 1},
       },
     });
@@ -151,7 +146,8 @@ async function completeDelivery(
   workspaceId: string,
   deliveryId: string,
   result: {success: boolean; messageId?: string; error?: string; retryable: boolean},
-  now: Date
+  now: Date,
+  campaignId: string
 ) {
   if (result.success) {
     await db.emailDelivery.update({
@@ -160,14 +156,13 @@ async function completeDelivery(
         status: "SENT",
         providerMessageId: result.messageId,
         sentAt: now,
-        lockedAt: null,
         lastErrorCode: null,
         lastErrorMessage: null,
       },
     });
 
     await db.emailCampaign.update({
-      where: {id: delivery.campaignId},
+      where: {id: campaignId},
       data: {
         sentCount: {increment: 1},
       },
@@ -185,9 +180,8 @@ async function completeDelivery(
     await db.emailDelivery.update({
       where: {id: deliveryId, workspaceId},
       data: {
-        status: canRetry ? "RETRY" : "FAILED",
-        lockedAt: null,
-        nextAttemptAt: retryAt,
+        status: canRetry ? "QUEUED" : "FAILED",
+        nextRetryAt: retryAt,
         lastErrorCode: canRetry ? "RETRYABLE_ERROR" : "PERMANENT_FAILURE",
         lastErrorMessage: result.error,
       },
@@ -195,7 +189,7 @@ async function completeDelivery(
 
     if (!canRetry) {
       await db.emailCampaign.update({
-        where: {id: delivery.campaignId},
+        where: {id: campaignId},
         data: {
           // Track failed deliveries
         },
@@ -251,9 +245,8 @@ export async function processDeliveryQueue(): Promise<{
   const workspacesWithQueue = await db.emailDelivery.groupBy({
     by: ["workspaceId"],
     where: {
-      status: {in: ["QUEUED", "RETRY", "SENDING"]},
+      status: "QUEUED",
       nextRetryAt: {lte: now},
-      OR: [{lockedAt: null}, {lockedAt: {lte: new Date(now.getTime() - LOCK_TTL_MS)}}],
     },
     _count: true,
     take: 10,
@@ -279,7 +272,7 @@ export async function processDeliveryQueue(): Promise<{
       await db.emailDelivery.updateMany({
         where: {
           workspaceId,
-          status: {in: ["QUEUED", "RETRY", "SENDING"]},
+          status: "QUEUED",
           nextRetryAt: {lte: now},
         },
         data: {
@@ -304,9 +297,8 @@ export async function processDeliveryQueue(): Promise<{
     const queuedDeliveries = await db.emailDelivery.findMany({
       where: {
         workspaceId,
-        status: {in: ["QUEUED", "RETRY", "SENDING"]},
+        status: "QUEUED",
         nextRetryAt: {lte: now},
-        OR: [{lockedAt: null}, {lockedAt: {lte: new Date(now.getTime() - LOCK_TTL_MS)}}],
       },
       select: {id: true},
       take: toProcess,
@@ -320,7 +312,7 @@ export async function processDeliveryQueue(): Promise<{
       processed++;
 
       const result = await processDelivery(delivery, provider, credentials);
-      await completeDelivery(workspaceId, deliveryId, result, new Date());
+      await completeDelivery(workspaceId, deliveryId, result, new Date(), delivery.campaignId);
 
       if (result.success) {
         succeeded++;
@@ -344,7 +336,7 @@ export async function retryFailedDeliveries(): Promise<number> {
     where: {
       status: "FAILED",
       retryCount: {lt: MAX_RETRIES},
-      nextRetryAt: {not: null, lte: now},
+      nextRetryAt: {lte: now},
     },
     select: {id: true, workspaceId: true},
     take: 100,
@@ -352,19 +344,17 @@ export async function retryFailedDeliveries(): Promise<number> {
 
   let retried = 0;
   for (const delivery of failedDeliveries) {
-    const updated = await db.emailDelivery.updateMany({
+    const updated = await db.emailDelivery.update({
       where: {
         id: delivery.id,
         workspaceId: delivery.workspaceId,
-        status: "FAILED",
-        retryCount: {lt: MAX_RETRIES},
       },
       data: {
-        status: "RETRY",
-        nextAttemptAt: new Date(now.getTime() + calculateRetryDelay(1, delivery.id)),
+        status: "QUEUED",
+        nextRetryAt: new Date(now.getTime() + calculateRetryDelay(1, delivery.id)),
       },
     });
-    if (updated.count > 0) retried++;
+    if (updated) retried++;
   }
 
   return retried;

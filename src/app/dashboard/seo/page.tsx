@@ -2,7 +2,6 @@
 
 import {useEffect, useState} from "react";
 import Link from "next/link";
-import {DashboardShell} from "@/components/dashboard-shell";
 import {Search, BarChart2, Globe, FileText, Target, Zap, ExternalLink, Settings} from "lucide-react";
 
 interface SEOProject {
@@ -63,8 +62,7 @@ export default function SEODashboard() {
 
   if (loading) {
     return (
-      <DashboardShell title="SEO Management" description="Search visibility and technical SEO">
-        <div className="space-y-6">
+      <div className="space-y-6">
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             {[1, 2, 3, 4].map((i) => (
               <div key={i} className="rounded-lg border bg-card p-6 animate-pulse">
@@ -74,17 +72,14 @@ export default function SEODashboard() {
             ))}
           </div>
         </div>
-      </DashboardShell>
     );
   }
 
   if (error) {
     return (
-      <DashboardShell title="SEO Management" description="Search visibility and technical SEO">
-        <div className="rounded-lg border bg-destructive/10 p-6 text-destructive">
+      <div className="rounded-lg border bg-destructive/10 p-6 text-destructive">
           <p>Error loading dashboard: {error}</p>
         </div>
-      </DashboardShell>
     );
   }
 
@@ -96,8 +91,7 @@ export default function SEODashboard() {
   ];
 
   return (
-    <DashboardShell title="SEO Management" description="Search visibility and technical SEO">
-      <div className="space-y-6">
+    <div className="space-y-6">
         {/* Stats Cards */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {stats.map((stat) => (
@@ -187,6 +181,5 @@ export default function SEODashboard() {
           </div>
         )}
       </div>
-    </DashboardShell>
   );
 }

@@ -88,7 +88,7 @@ export abstract class BaseTool {
   protected async checkPermission(context: ToolExecutionContext, permission: string): Promise<boolean> {
     const membership = await db.workspaceMembership.findUnique({
       where: {
-        workspaceId_userId: { workspaceId: context.workspaceId, userId: context.userId },
+        userId_workspaceId: { workspaceId: context.workspaceId, userId: context.userId },
       },
       select: { role: true },
     });
@@ -99,7 +99,7 @@ export abstract class BaseTool {
     return (roleHierarchy[membership.role as keyof typeof roleHierarchy] || 0) >= (roleHierarchy[requiredRole as keyof typeof roleHierarchy] || 0);
   }
 
-  protected generateIdempotencyKey(context: ToolExecutionContext, input: any): string {
+  protected async generateIdempotencyKey(context: ToolExecutionContext, input: any): Promise<string> {
     const crypto = await import("crypto");
     const hash = crypto.createHash("sha256");
     hash.update(`${context.workspaceId}:${context.agentId}:${this.definition.name}:${JSON.stringify(input)}`);
@@ -149,7 +149,7 @@ export class ToolRegistry {
   getEnabledForAgent(enabledToolNames: string[]): BaseTool[] {
     return enabledToolNames
       .map(name => this.tools.get(name))
-      .filter((t): t is BaseTool => t !== undefined && t.definition.isEnabled && t.definition.availableForAgents);
+      .filter((t): t is BaseTool => t !== undefined && t.definition.isEnabled !== false && t.definition.availableForAgents !== false);
   }
 
   getDefinitions(): ToolDefinition[] {
@@ -162,3 +162,13 @@ export const toolRegistry = new ToolRegistry();
 export function getToolRegistry(): ToolRegistry {
   return toolRegistry;
 }
+
+
+export function getTool(name: string): BaseTool | undefined {
+  return toolRegistry.get(name);
+}
+
+export function getToolDefinitions(): ToolDefinition[] {
+  return toolRegistry.getDefinitions();
+}
+

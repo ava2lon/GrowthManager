@@ -659,7 +659,33 @@ model WorkspaceNotification {
   @@index([workspaceId, userId, readAt, createdAt])
 }
 
+
+model SocialPost {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  brandId      String?
+  accountId    String
+  provider     String
+  text         String
+  mediaIds     String[] @default([])
+  status       String   @default("DRAFT")
+  scheduledAt  DateTime?
+  publishedAt  DateTime?
+  externalId   String?
+  tags         String[] @default([])
+  metadata     Json     @default("{}")
+  createdById  String?
+  updatedById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status])
+  @@index([workspaceId, provider])
+}
+
 model SocialPostTarget {
+
   id             String   @id @default(cuid())
   workspaceId    String
   contentPostId  String

@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { apiErrorResponse, createRequestId, internalApiErrorResponse } from "@/lib/api-response";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
+import { Prisma, AnalyticsEventType } from "@prisma/client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,12 +39,12 @@ export async function GET(request: Request) {
       occurredAt: { gte: fromDate, lte: toDate },
     };
 
-    if (eventType) where.eventType = eventType;
+    if (eventType) where.eventType = eventType as import("@prisma/client").AnalyticsEventType;
     if (channel) where.channel = channel;
     if (medium) where.medium = medium;
     if (campaign) where.utmCampaign = campaign;
 
-    const conversionEventTypes = ["CONVERSION", "DEAL_WON", "LEAD_CONVERTED", "SIGNUP", "REVENUE"];
+    const conversionEventTypes: AnalyticsEventType[] = ["CONVERSION", "DEAL_WON", "LEAD_CONVERTED", "SIGNUP", "REVENUE"];
 
     const [
       totalConversions,
@@ -71,12 +71,12 @@ export async function GET(request: Request) {
 
     // Funnel analysis - simplified
     const funnelSteps = [
-      { step: "Page Views", count: await db.analyticsEvent.count({ where: { ...where, eventType: "PAGE_VIEW" } }) },
+      { step: "Page Views", count: await db.analyticsEvent.count({ where: { ...where, eventType: "PAGE_VIEW" as AnalyticsEventType } }) },
       { step: "Sessions", count: (await db.analyticsEvent.groupBy({ by: ["sessionId"], where: { ...where, sessionId: { not: null } } })).length },
-      { step: "Form Submissions", count: await db.analyticsEvent.count({ where: { ...where, eventType: "FORM_SUBMIT" } }) },
-      { step: "Signups", count: await db.analyticsEvent.count({ where: { ...where, eventType: "SIGNUP" } }) },
-      { step: "Leads Created", count: await db.analyticsEvent.count({ where: { ...where, eventType: "LEAD_CREATED" } }) },
-      { step: "Deals Won", count: await db.analyticsEvent.count({ where: { ...where, eventType: "DEAL_WON" } }) },
+      { step: "Form Submissions", count: await db.analyticsEvent.count({ where: { ...where, eventType: "FORM_SUBMIT" as AnalyticsEventType } }) },
+      { step: "Signups", count: await db.analyticsEvent.count({ where: { ...where, eventType: "SIGNUP" as AnalyticsEventType } }) },
+      { step: "Leads Created", count: await db.analyticsEvent.count({ where: { ...where, eventType: "LEAD_CREATED" as AnalyticsEventType } }) },
+      { step: "Deals Won", count: await db.analyticsEvent.count({ where: { ...where, eventType: "DEAL_WON" as AnalyticsEventType } }) },
     ];
 
     return NextResponse.json(
@@ -86,10 +86,10 @@ export async function GET(request: Request) {
             totalConversions,
             totalConversionValue: conversionValue._sum.conversionValue?.toString() || "0",
           },
-          byEventType: byEventType.map(e => ({ eventType: e.eventType, count: e._count.id })),
-          byChannel: byChannel.map(c => ({ channel: c.channel, count: c._count.id })),
-          byMedium: byMedium.map(m => ({ medium: m.medium, count: m._count.id })),
-          byCampaign: byCampaign.map(c => ({ campaign: c.utmCampaign, count: c._count.id })),
+          byEventType: byEventType.map(e => ({ eventType: e.eventType, count: e._count.id ?? 0 })),
+          byChannel: byChannel.map(c => ({ channel: c.channel ?? "", count: c._count.id ?? 0 })),
+          byMedium: byMedium.map(m => ({ medium: m.medium ?? "", count: m._count.id ?? 0 })),
+          byCampaign: byCampaign.map(c => ({ campaign: c.utmCampaign ?? "", count: c._count.id ?? 0 })),
           funnel: funnelSteps,
           revenueEvents: revenueEvents.map(r => ({
             id: r.id,

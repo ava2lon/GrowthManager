@@ -1,12 +1,13 @@
+import type { Prisma } from "@prisma/client";
 import "server-only";
 import {db} from "@/lib/db";
 import {requireWorkspaceRole} from "@/lib/workspace";
 import {encryptBillingCredentials, decryptBillingCredentials} from "@/lib/billing/billing-crypto";
 
 export type ProviderCredentials = {
-  paystack?: {secretKey: string; publicKey: string; webhookSecret: string};
-  flutterwave?: {secretKey: string; publicKey: string; webhookSecret: string; encryptionKey?: string};
-  stripe?: {secretKey: string; publishableKey: string; webhookSecret: string; apiVersion?: string};
+  PAYSTACK?: {secretKey: string; publicKey: string; webhookSecret: string};
+  FLUTTERWAVE?: {secretKey: string; publicKey: string; webhookSecret: string; encryptionKey?: string};
+  STRIPE?: {secretKey: string; publishableKey: string; webhookSecret: string; apiVersion?: string};
 };
 
 export type BillingConfigurationInput = {
@@ -67,7 +68,7 @@ export async function upsertBillingConfiguration(
       billingName: input.billingName,
       billingPhone: input.billingPhone,
       taxId: input.taxId,
-      billingAddress: input.billingAddress ?? null,
+      billingAddress: (input.billingAddress ?? null) as Prisma.InputJsonValue | null,
       currency: input.currency ?? "USD",
       taxExempt: input.taxExempt ?? false,
       taxExemptCertificate: input.taxExemptCertificate,
@@ -93,7 +94,7 @@ export async function upsertBillingConfiguration(
       billingName: input.billingName,
       billingPhone: input.billingPhone,
       taxId: input.taxId,
-      billingAddress: input.billingAddress ?? null,
+      billingAddress: (input.billingAddress ?? null) as Prisma.InputJsonValue | null,
       currency: input.currency ?? "USD",
       taxExempt: input.taxExempt ?? false,
       taxExemptCertificate: input.taxExemptCertificate,
@@ -152,7 +153,7 @@ export async function saveProviderCredentials(
     where: {workspaceId},
     data: {
       [enabledField]: true,
-      metadata,
+      metadata: metadata as Prisma.InputJsonValue,
     },
   });
 }
@@ -233,7 +234,7 @@ export async function rotateBillingEncryptionKeys(workspaceId: string) {
   if (rotated > 0) {
     await db.billingConfiguration.update({
       where: {workspaceId},
-      data: {metadata},
+      data: {metadata: metadata as Prisma.InputJsonValue},
     });
   }
 

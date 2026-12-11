@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {BarChart3, TrendingUp, TrendingDown, Mail, Eye, MousePointer, RotateCcw, AlertCircle} from "lucide-react";
 import {requireWorkspaceContext} from "@/lib/workspace";
 import {db} from "@/lib/db";

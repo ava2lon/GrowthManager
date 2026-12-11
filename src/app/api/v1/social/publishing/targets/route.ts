@@ -13,7 +13,7 @@ const createTargetSchema = z.object({
   contentPostId: z.string().trim().min(1).max(128),
   socialAccountId: z.string().trim().min(1).max(128),
   provider: z.enum(["INSTAGRAM", "FACEBOOK", "LINKEDIN", "X", "TIKTOK", "YOUTUBE", "PINTEREST"]),
-  metadata: z.record(z.unknown()).default({}),
+  metadata: z.record(z.string(), z.unknown()).default({}),
 }).strict();
 
 export async function POST(request: Request) {

@@ -30,11 +30,11 @@ const updatePlanSchema = z.object({
   maxStorageGB: z.number().int().min(0).nullable().optional(),
   maxN8NIntegrations: z.number().int().min(0).nullable().optional(),
   maxN8NExecutions: z.number().int().min(0).nullable().optional(),
-  features: z.record(z.unknown()).optional(),
+  features: z.record(z.string(), z.unknown()).optional(),
   sortOrder: z.number().int().optional(),
   isPopular: z.boolean().optional(),
   status: z.enum(["ACTIVE", "ARCHIVED", "DRAFT"]).optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function GET(

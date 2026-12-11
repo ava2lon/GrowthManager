@@ -40,7 +40,6 @@ export async function GET(request: Request) {
       include: {
         property: {select: {id: true, name: true, domain: true}},
         crawlJob: {select: {id: true, status: true, startedAt: true, completedAt: true}},
-        _count: {select: {issues: true}},
       },
     });
 
@@ -59,8 +58,14 @@ export async function GET(request: Request) {
           crawlJobId: a.crawlJobId,
           crawlJob: a.crawlJob,
           status: a.status,
-          score: a.score,
-          issuesSummary: a.issuesSummary,
+          score: a.overallScore,
+          issuesSummary: {
+            critical: a.criticalCount,
+            high: a.highCount,
+            medium: a.mediumCount,
+            low: a.lowCount,
+            info: a.infoCount,
+          },
           pagesAnalyzed: a.pagesAnalyzed,
           startedAt: a.startedAt?.toISOString() || null,
           completedAt: a.completedAt?.toISOString() || null,
