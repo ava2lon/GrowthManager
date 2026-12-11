@@ -1,6 +1,12 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolRegistry } from "../tools";
+import type { Prisma, SocialProvider } from "@prisma/client";
+
+type DraftSocialPostInput = {provider: SocialProvider; accountId: string; text: string; mediaIds?: string[]; scheduledAt?: string; tags?: string[]; metadata?: Prisma.InputJsonObject};
+type PublishingAnalyticsInput = {provider?: SocialProvider; accountId?: string; postId?: string; startDate?: string; endDate?: string; metrics?: string[]};
+type SchedulePublishingInput = {postId: string; scheduledAt: string; timezone?: string};
+type PublishSocialPostInput = {postId: string; requireApproval?: boolean};
 
 const draftSocialPostInputSchema = {
   type: "object" as const,
@@ -49,8 +55,8 @@ export class DraftSocialPostTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { provider, accountId, text, mediaIds, scheduledAt, tags, metadata } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { provider, accountId, text, mediaIds, scheduledAt, tags, metadata } = input as DraftSocialPostInput;
     
     const account = await db.socialAccount.findFirst({
       where: { id: accountId, workspaceId: context.workspaceId, status: "CONNECTED" },
@@ -159,10 +165,10 @@ export class GetPublishingAnalyticsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { provider, accountId, postId, startDate, endDate, metrics } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { provider, accountId, postId, startDate, endDate, metrics } = input as PublishingAnalyticsInput;
     
-    const where: any = { workspaceId: context.workspaceId, status: "PUBLISHED" };
+    const where: Prisma.SocialPostWhereInput = { workspaceId: context.workspaceId, status: "PUBLISHED" };
     
     if (provider) where.provider = provider;
     if (accountId) where.accountId = accountId;
@@ -243,8 +249,8 @@ export class SchedulePublishingTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { postId, scheduledAt, timezone = "UTC" } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { postId, scheduledAt, timezone = "UTC" } = input as SchedulePublishingInput;
     
     const post = await db.socialPost.findFirst({
       where: { id: postId, workspaceId: context.workspaceId },
@@ -322,8 +328,8 @@ export class PublishSocialPostTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { postId, requireApproval = true } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { postId, requireApproval = true } = input as PublishSocialPostInput;
     
     const post = await db.socialPost.findFirst({
       where: { id: postId, workspaceId: context.workspaceId },
@@ -384,7 +390,7 @@ export class PublishSocialPostTool extends BaseTool {
   }
 }
 
-export function registerSocialTools(registry: any) {
+export function registerSocialTools(registry: ToolRegistry) {
   registry.register(new DraftSocialPostTool());
   registry.register(new GetPublishingAnalyticsTool());
   registry.register(new SchedulePublishingTool());
