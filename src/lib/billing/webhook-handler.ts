@@ -533,7 +533,7 @@ async function handlePaystackSubscriptionRenewed(
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionCode = asString(asString(eventData.subscription)_code);
+  const subscriptionCode = asString(eventData.subscription_code);
   const subscription = await findSubscriptionByProviderId("PAYSTACK", subscriptionCode);
   
   if (subscription) {
@@ -554,7 +554,7 @@ async function handlePaystackSubscriptionPastDue(
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionCode = asString(asString(eventData.subscription)_code);
+  const subscriptionCode = asString(eventData.subscription_code);
   const subscription = await findSubscriptionByProviderId("PAYSTACK", subscriptionCode);
   
   if (subscription) {
@@ -798,7 +798,7 @@ async function handleFlutterwaveSubscriptionPastDue(
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionId = asString(asString(eventData.subscription)_id);
+  const subscriptionId = asString(eventData.subscription_id);
   const subscription = await findSubscriptionByProviderId("FLUTTERWAVE", subscriptionId);
   
   if (subscription) {
