@@ -34,12 +34,15 @@ export async function GET(request: Request) {
     const daysBack = period === "1d" ? 1 : period === "7d" ? 7 : period === "30d" ? 30 : 90;
     const startDate = new Date(now.getTime() - daysBack * 24 * 60 * 60 * 1000);
 
+    const selectedProvider = provider ? Object.values(SocialProvider).find((candidate) => candidate === provider) : undefined;
+    if (provider && !selectedProvider) return apiErrorResponse("VALIDATION_ERROR", "Invalid social provider filter.", 400, requestId);
+
     // Get connected accounts for this workspace
     const accounts = await db.socialAccount.findMany({
       where: {
         workspaceId: auth.context.workspaceId,
         status: "CONNECTED",
-        ...(provider ? { provider: provider as any } : {}),
+        ...(selectedProvider ? { provider: selectedProvider } : {}),
         ...(accountId ? { id: accountId } : {}),
       },
       select: {
