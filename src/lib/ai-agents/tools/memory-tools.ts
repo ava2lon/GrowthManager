@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolRegistry } from "../tools";
+import type { Prisma } from "@prisma/client";
 
 const readMemoryInputSchema = {
   type: "object" as const,
@@ -12,6 +13,9 @@ const readMemoryInputSchema = {
   required: ["key"],
   additionalProperties: false,
 };
+
+type ReadMemoryInput = {key: string; type?: "SHORT_TERM" | "LONG_TERM" | "APPROVED_FACT" | "USER_PREFERENCE"; agentId?: string};
+type WriteMemoryInput = {key: string; value: Prisma.InputJsonValue; content?: string; type?: "SHORT_TERM" | "LONG_TERM" | "APPROVED_FACT" | "USER_PREFERENCE"; agentId?: string; expiresAt?: string; tags?: string[]; metadata?: Prisma.InputJsonValue; visibility?: "agent" | "workspace" | "private"};
 
 export class ReadMemoryTool extends BaseTool {
   readonly definition = {
@@ -48,7 +52,7 @@ export class ReadMemoryTool extends BaseTool {
   protected async run(input: any, context: ToolExecutionContext): Promise<any> {
     const { key, type, agentId = context.agentId } = input;
     
-    const where: any = { workspaceId: context.workspaceId, key };
+    const where: Prisma.AIAgentMemoryWhereInput = { workspaceId: context.workspaceId, key };
     if (type) where.type = type;
     if (agentId) where.agentId = agentId;
 
@@ -336,7 +340,7 @@ export class ListMemoryTool extends BaseTool {
   }
 }
 
-export function registerMemoryTools(registry: any) {
+export function registerMemoryTools(registry: ToolRegistry) {
   registry.register(new ReadMemoryTool());
   registry.register(new WriteMemoryTool());
   registry.register(new DeleteMemoryTool());
