@@ -382,7 +382,7 @@ async function handlePaystackPaymentSuccess(
       where: { id: existingTransaction.id },
       data: {
         status: "SUCCESS",
-        processedAt: new Date(asString(eventData.paid_at) ?? Date.now()),
+        processedAt: new Date(asString(eventData.paid_at, new Date().toISOString())),
         amountCents: Number(asNumber(eventData.amount)) || 0,
       },
     });
@@ -506,7 +506,7 @@ async function handlePaystackSubscriptionCreated(
   webhookEventId: string,
 ) {
   const subscriptionCode = asString(eventData.subscription_code);
-  const planCode = asString(asString(asRecord(eventData.plan).plan_code));
+  const planCode = asString(asRecord(eventData.plan).plan_code);
   const customerCode = asString(asRecord(eventData.customer).customer_code);
 
   const subscription = await findSubscriptionByProviderId("PAYSTACK", subscriptionCode);
@@ -529,7 +529,7 @@ async function handlePaystackSubscriptionCanceled(
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionCode = asString(asString(eventData.subscription)_code);
+  const subscriptionCode = asString(eventData.subscription_code);
   const subscription = await findSubscriptionByProviderId("PAYSTACK", subscriptionCode);
   
   if (subscription) {
@@ -658,7 +658,7 @@ async function handleFlutterwavePaymentSuccess(
       where: { id: existingTx3.id },
       data: {
         status: "SUCCESS",
-        processedAt: new Date(asString(eventData.created_at) ?? Date.now()),
+        processedAt: new Date(asString(eventData.created_at, new Date().toISOString())),
         amountCents: Number(asNumber(eventData.amount)) || 0,
       },
     });
@@ -773,7 +773,7 @@ async function handleFlutterwaveSubscriptionCreated(
   webhookEventId: string,
 ) {
   const subscriptionId = asString(eventData.subscription_id);
-  const planId = asString(asString(asRecord(eventData.plan).plan_id));
+  const planId = asString(asRecord(eventData.plan).plan_id);
   
   const subscription = await findSubscriptionByProviderId("FLUTTERWAVE", subscriptionId);
   if (subscription) {
@@ -794,7 +794,7 @@ async function handleFlutterwaveSubscriptionCanceled(
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionId = asString(asString(eventData.subscription)_id);
+  const subscriptionId = asString(eventData.subscription_id);
   const subscription = await findSubscriptionByProviderId("FLUTTERWAVE", subscriptionId);
   
   if (subscription) {
@@ -1037,7 +1037,7 @@ async function handleStripeSubscriptionUpdated(
         cancelAtPeriodEnd: eventData.cancel_at_period_end === true,
         trialStart: asNumber(eventData.trial_start) ? new Date(asNumber(eventData.trial_start) * 1000) : null,
         trialEnd: asNumber(eventData.trial_end) ? new Date(asNumber(eventData.trial_end) * 1000) : null,
-        quantity: asNumber(eventData.quantity) ?? 1,
+        quantity: asNumber(eventData.quantity, 1),
       },
     });
   }
