@@ -18,9 +18,23 @@ interface CalendarEvent {
   color: string;
 }
 
-interface CalendarResponse {
-  data: CalendarEvent[];
+interface CalendarTarget {
+  id: string;
+  scheduledAt: string | null;
+  publishedAt: string | null;
+  status: string;
+  provider: string;
+  contentPost: {
+    title: string | null;
+    body: string;
+    contentType: string;
+    workflowStatus: string;
+    brand: {name: string} | null;
+  };
+  socialAccount: {accountName: string};
 }
+
+interface CalendarResponse { data: CalendarTarget[]; }
 
 const PROVIDER_COLORS: Record<string, string> = {
   FACEBOOK: "#1877F2",
