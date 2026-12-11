@@ -183,7 +183,7 @@ export async function PATCH(
       return updated;
     });
 
-    if ((group as any) === "NOT_FOUND") {
+    if (group === "NOT_FOUND") {
       return apiErrorResponse("NOT_FOUND", "Keyword group not found.", 404, requestId);
     }
 
