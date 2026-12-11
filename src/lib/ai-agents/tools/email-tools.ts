@@ -54,8 +54,8 @@ export class PrepareEmailDraftTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { subject, preheaderText: preheader, htmlContent, textContent, fromName, fromEmail, replyTo, tags, metadata } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { subject, preheaderText: preheader, htmlContent, textContent, fromName, fromEmail, replyTo, tags, metadata } = input as PrepareEmailDraftInput;
     
     const campaign = await db.emailCampaign.create({
       data: {
@@ -147,8 +147,8 @@ export class SearchEligibleAudienceTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { listId, segmentId, query, filters, limit = 100, offset = 0 } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { listId, segmentId, query, filters, limit = 100, offset = 0 } = input as SearchAudienceInput;
     
     const where: Prisma.EmailSubscriptionWhereInput = { workspaceId: context.workspaceId, status: "SUBSCRIBED" };
     
@@ -254,8 +254,8 @@ export class CreateEmailCampaignTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { name, subject, preheaderText: preheader, htmlContent, textContent, fromName, fromEmail, replyTo, listIds, segmentIds, scheduledAt, tags, metadata } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { name, subject, preheaderText: preheader, htmlContent, textContent, fromName, fromEmail, replyTo, listIds, segmentIds, scheduledAt, tags, metadata } = input as CreateCampaignInput;
     
     if (!listIds || listIds.length === 0) {
       throw new Error("At least one listId is required");
@@ -373,8 +373,8 @@ export class GetDeliveryResultsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { campaignId, status, limit = 100, offset = 0 } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { campaignId, status, limit = 100, offset = 0 } = input as DeliveryResultsInput;
     
     const campaign = await db.emailCampaign.findFirst({
       where: { id: campaignId, workspaceId: context.workspaceId },
