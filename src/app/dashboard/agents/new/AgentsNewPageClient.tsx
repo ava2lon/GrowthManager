@@ -63,7 +63,7 @@ export default function AgentsNewPageClient({ workspaceId }: { workspaceId: stri
     tags: [] as string[],
   });
 
-  const handleChange = (field: string, value: any) => {
+  const handleChange = <K extends keyof typeof formData>(field: K, value: (typeof formData)[K]) => {
     setFormData(prev => ({ ...prev, [field]: value }));
     setError("");
   };
