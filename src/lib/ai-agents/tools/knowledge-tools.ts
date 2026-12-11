@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolRegistry } from "../tools";
+import type { Prisma } from "@prisma/client";
 
 const searchKnowledgeInputSchema = {
   type: "object" as const,
@@ -14,6 +15,9 @@ const searchKnowledgeInputSchema = {
   required: ["query"],
   additionalProperties: false,
 };
+
+type SearchKnowledgeInput = {query: string; sourceIds?: string[]; topK?: number; similarityThreshold?: number; filters?: Record<string, unknown>};
+type IngestDocumentInput = {sourceId: string; title: string; content: string; metadata?: Prisma.InputJsonValue; mimeType?: string; externalId?: string};
 
 export class SearchKnowledgeTool extends BaseTool {
   readonly definition = {
@@ -71,7 +75,7 @@ export class SearchKnowledgeTool extends BaseTool {
     }
 
     const allowedSourceIds = sourceIds && sourceIds.length > 0 
-      ? sourceIds.filter((id: string) => agent.knowledgeSourceIds.includes(id))
+      ? sourceIds.filter((id) => agent.knowledgeSourceIds.includes(id))
       : agent.knowledgeSourceIds;
 
     if (allowedSourceIds.length === 0) {
@@ -280,7 +284,7 @@ export class IngestDocumentTool extends BaseTool {
   }
 }
 
-export function registerKnowledgeTools(registry: any) {
+export function registerKnowledgeTools(registry: ToolRegistry) {
   registry.register(new SearchKnowledgeTool());
   registry.register(new IngestDocumentTool());
 }
