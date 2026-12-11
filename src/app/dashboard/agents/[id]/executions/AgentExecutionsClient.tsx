@@ -4,10 +4,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Filter, Search, ChevronDown, Eye, Download, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import type { Prisma } from "@prisma/client";
+import type { AIAgent, Prisma } from "@prisma/client";
 
 interface AgentExecutionsClientProps {
-  agent: Prisma.AIAgentGetPayload<{}>;
+  agent: AIAgent;
   canManage: boolean;
   workspaceId: string;
 }
