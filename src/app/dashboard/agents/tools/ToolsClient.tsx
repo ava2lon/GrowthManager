@@ -32,13 +32,25 @@ const CATEGORY_COLORS: Record<string, string> = {
   CUSTOM: "bg-slate-50 text-slate-700 border-slate-200",
 };
 
+interface AgentTool {
+  name: string;
+  displayName: string;
+  description: string;
+  category: string;
+  requiresApproval?: boolean;
+  sensitiveAction?: boolean;
+  idempotent?: boolean;
+}
+
+interface ToolCatalog { builtIn: AgentTool[]; workspace: AgentTool[] }
+
 interface ToolsClientProps {
   workspaceId: string;
   canManage: boolean;
 }
 
 export default function ToolsClient({ workspaceId, canManage }: ToolsClientProps) {
-  const [tools, setTools] = useState<any>({ builtIn: [], workspace: [] });
+  const [tools, setTools] = useState<ToolCatalog>({ builtIn: [], workspace: [] });
   const [loading, setLoading] = useState(true);
   const [categoryFilter, setCategoryFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -63,7 +75,7 @@ export default function ToolsClient({ workspaceId, canManage }: ToolsClientProps
   }, []);
 
   const allTools = [...tools.builtIn, ...tools.workspace];
-  const filteredTools = allTools.filter((tool: any) => {
+  const filteredTools = allTools.filter((tool: AgentTool) => {
     if (categoryFilter && tool.category !== categoryFilter) return false;
     if (searchQuery && !tool.name.toLowerCase().includes(searchQuery.toLowerCase()) && 
         !tool.displayName.toLowerCase().includes(searchQuery.toLowerCase()) &&
@@ -71,7 +83,7 @@ export default function ToolsClient({ workspaceId, canManage }: ToolsClientProps
     return true;
   });
 
-  const categories = [...new Set(allTools.map((t: any) => t.category))].sort();
+  const categories = [...new Set(allTools.map((tool: AgentTool) => t.category))].sort();
 
   return (
     <div className="max-w-7xl mx-auto">
