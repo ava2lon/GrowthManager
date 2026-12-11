@@ -20,7 +20,7 @@ const STATUS_COLORS: Record<string, string> = {
   CANCELLED: "bg-slate-50 text-slate-700",
 };
 
-type ApprovalItem = Prisma.AIAgentApprovalGetPayload<{include: {agent: {select: {id: true; name: true}}; execution: {select: {id: true; input: true; status: true}}; step: {select: {id: true; stepNumber: true; name: true}}}}}>;
+type ApprovalItem = Prisma.AIAgentApprovalGetPayload<{ include: { agent: { select: { id: true; name: true } }; execution: { select: { id: true; input: true; status: true } }; step: { select: { id: true; stepNumber: true; name: true } } } }>;
 
 export default function ApprovalsClient({ workspaceId, userId, userRole, canManage }: ApprovalsClientProps) {
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
