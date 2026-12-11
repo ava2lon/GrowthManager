@@ -7,6 +7,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { claimApiIdempotency, releaseApiIdempotencyClaim } from "@/lib/api-idempotency";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { jsonObjectSchema, jsonArraySchema } from "@/lib/ai-agents/validation";
 import type { InputJsonValue } from "@prisma/client/runtime/library";
 
@@ -167,7 +168,7 @@ export async function PATCH(
     if (!existingAgent) return apiErrorResponse("NOT_FOUND", "Agent not found.", 404, requestId);
 
     // Prepare update data with proper JSON types
-    const updateData: Record<string, any> = {
+    const updateData: Prisma.AIAgentUpdateInput = {
       updatedBy: userId || "api",
       version: { increment: 1 },
     };
@@ -176,9 +177,9 @@ export async function PATCH(
       if (value !== undefined) {
         // Convert Zod records to proper JSON types
         if (key === "modelSettings" || key === "toolPermissions" || key === "knowledgeSettings" || key === "approvalPolicy" || key === "fallbackProviders") {
-          updateData[key] = value as InputJsonValue;
+          Object.assign(updateData, { [key]: value as InputJsonValue });
         } else {
-          updateData[key] = value;
+          Object.assign(updateData, { [key]: value });
         }
       }
     }
