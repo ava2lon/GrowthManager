@@ -190,7 +190,7 @@ export async function PATCH(
       return updated;
     });
 
-    if ((project as any) === "NOT_FOUND") {
+    if (project === "NOT_FOUND") {
       return apiErrorResponse("NOT_FOUND", "SEO project not found.", 404, requestId);
     }
 
