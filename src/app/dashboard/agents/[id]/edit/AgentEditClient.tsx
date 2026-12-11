@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Save, AlertCircle } from "lucide-react";
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 
 const PURPOSES = [
   "GROWTH_AUTOMATION", "CRM_AUTOMATION", "EMAIL_MARKETING", "SOCIAL_MEDIA",
@@ -22,7 +23,7 @@ const MODEL_PROVIDERS = [
 const STATUSES = ["ACTIVE", "ARCHIVED", "DISABLED"];
 
 interface AgentEditClientProps {
-  agent: any;
+  agent: Prisma.AIAgentGetPayload<{}>;
   workspaceId: string;
 }
 
@@ -59,7 +60,7 @@ export default function AgentEditClient({ agent, workspaceId }: AgentEditClientP
     tags: agent.tags || [],
   });
 
-  const handleChange = (field: string, value: any) => {
+  const handleChange = <K extends keyof typeof formData>(field: K, value: (typeof formData)[K]) => {
     setFormData(prev => ({ ...prev, [field]: value }));
     setError("");
   };
