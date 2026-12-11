@@ -1,6 +1,18 @@
 import { BaseWebhookHandler, verifyTikTokSignature } from "./webhook-base";
 import type { NormalizedInboxEvent, NormalizedInboxItem, NormalizedConversation, WebhookVerificationResult } from "./types";
 
+type JsonRecord = Record<string, unknown>;
+function asRecord(value: unknown): JsonRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as JsonRecord : {};
+}
+function asRecords(value: unknown): JsonRecord[] {
+  return Array.isArray(value) ? value.filter((item): item is JsonRecord => item !== null && typeof item === "object" && !Array.isArray(item)) : [];
+}
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
+}
+
+
 export class TikTokWebhookHandler extends BaseWebhookHandler {
   protected provider = "tiktok";
   protected secret = "";
@@ -19,17 +31,17 @@ export class TikTokWebhookHandler extends BaseWebhookHandler {
   }
 
   parseEvents(rawBody: string, headers: Record<string, string>): NormalizedInboxEvent[] {
-    let payload: any;
+    let payload: JsonRecord;
     try {
-      payload = JSON.parse(rawBody);
+      payload = asRecord(JSON.parse(rawBody) as unknown);
     } catch {
       return [];
     }
 
     const events: NormalizedInboxEvent[] = [];
 
-    if (payload.events) {
-      for (const event of payload.events) {
+    if (Array.isArray(payload.events)) {
+      for (const event of asRecords(payload.events)) {
         const parsed = this.parseEvent(event);
         if (parsed) events.push(parsed);
       }
@@ -38,13 +50,14 @@ export class TikTokWebhookHandler extends BaseWebhookHandler {
     return events;
   }
 
-  private parseEvent(event: any): NormalizedInboxEvent | null {
-    const eventType = event.event_type;
-    const time = new Date(event.timestamp * 1000 || Date.now());
-    const videoId = event.video_id;
-    const userId = event.user_id;
-    const authorId = event.author_id;
-    const authorName = event.author_name;
+  private parseEvent(event: JsonRecord): NormalizedInboxEvent | null {
+    const eventType = asString(event.event_type);
+    const timestamp = typeof event.timestamp === "number" ? event.timestamp : Number(asString(event.timestamp));
+    const time = new Date((timestamp || Date.now() / 1000) * 1000);
+    const videoId = asString(event.video_id);
+    const userId = asString(event.user_id);
+    const authorId = asString(event.author_id);
+    const authorName = asString(event.author_name);
 
     let itemType: NormalizedInboxItem["type"] = "COMMENT";
     let normalizedType = "comment_create";
@@ -63,14 +76,14 @@ export class TikTokWebhookHandler extends BaseWebhookHandler {
       itemType = "REACTION";
     }
 
-    const providerItemId = event.id ?? `${videoId}_${time.getTime()}`;
+    const providerItemId = asString(event.id, `${videoId}_${time.getTime()}`);
     const providerConversationId = videoId;
 
     const item: NormalizedInboxItem = this.normalizeItem(
       "tiktok",
       normalizedType,
       providerItemId,
-      event.comment_text ?? event.message_text ?? "[Content]",
+      asString(event.comment_text) || asString(event.message_text) || "[Content]",
       time,
       {
         providerConversationId,
