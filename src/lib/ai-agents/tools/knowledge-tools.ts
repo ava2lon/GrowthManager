@@ -62,8 +62,8 @@ export class SearchKnowledgeTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { query, sourceIds, topK = 5, similarityThreshold = 0.7, filters } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { query, sourceIds, topK = 5, similarityThreshold = 0.7, filters } = input as SearchKnowledgeInput;
     
     const agent = await db.aIAgent.findFirst({
       where: { id: context.agentId, workspaceId: context.workspaceId },
@@ -199,8 +199,8 @@ export class IngestDocumentTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { sourceId, title, content, metadata, mimeType, externalId } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { sourceId, title, content, metadata, mimeType, externalId } = input as IngestDocumentInput;
     
     const source = await db.aIAgentKnowledgeSource.findFirst({
       where: { id: sourceId, workspaceId: context.workspaceId },
