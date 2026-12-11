@@ -4,13 +4,27 @@ import { useState, useEffect } from "react";
 import { ArrowLeft, BarChart3, DollarSign, TrendingUp, TrendingDown, RefreshCw, Filter, ChevronDown, Calendar } from "lucide-react";
 import Link from "next/link";
 
+interface AgentUsageRow {
+  id: string; periodStart: string; periodEnd: string; agent: {id: string; name: string} | null;
+  periodType: string; executionCount: number; successCount: number; failureCount: number;
+  totalTokens: number; actualCostUsd: number | string; toolCallCount: number;
+}
+interface AgentBudgetRow {
+  id: string; agent: {name: string} | null; periodType: string; periodStart: string;
+  tokenLimit: number | null; tokensUsed: number; costLimitUsd: number | string | null; costUsedUsd: number | string;
+}
+interface UsageData {
+  usage: AgentUsageRow[]; budgets: AgentBudgetRow[];
+  totals: {totalTokens: number; totalCost: number | string; totalExecutions: number; successCount: number};
+}
+
 interface UsageClientProps {
   workspaceId: string;
   canManage: boolean;
 }
 
 export default function UsageClient({ workspaceId, canManage }: UsageClientProps) {
-  const [data, setData] = useState<any>({ usage: [], budgets: [], totals: {} });
+  const [data, setData] = useState<UsageData>({ usage: [], budgets: [], totals: {totalTokens: 0, totalCost: 0, totalExecutions: 0, successCount: 0} });
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -109,7 +123,7 @@ export default function UsageClient({ workspaceId, canManage }: UsageClientProps
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {data.usage.map((usage: any) => (
+              {data.usage.map((usage: AgentUsageRow) => (
                 <tr key={usage.id} className="hover:bg-slate-50">
                   <td className="px-5 py-4 text-sm text-slate-500">{new Date(usage.periodStart).toLocaleDateString()} - {new Date(usage.periodEnd).toLocaleDateString()}</td>
                   <td className="px-5 py-4">
@@ -163,7 +177,7 @@ export default function UsageClient({ workspaceId, canManage }: UsageClientProps
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {data.budgets.map((budget: any) => {
+                {data.budgets.map((budget: AgentBudgetRow) => {
                   const tokenPercent = budget.tokenLimit ? (budget.tokensUsed / budget.tokenLimit) * 100 : 0;
                   const costPercent = budget.costLimitUsd ? (Number(budget.costUsedUsd) / Number(budget.costLimitUsd)) * 100 : 0;
                   const isOver = tokenPercent >= 100 || costPercent >= 100;
