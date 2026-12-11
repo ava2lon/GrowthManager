@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolRegistry } from "../tools";
+import type { Prisma } from "@prisma/client";
 
 const getSubscriptionInfoInputSchema = {
   type: "object" as const,
@@ -10,6 +11,10 @@ const getSubscriptionInfoInputSchema = {
   required: [],
   additionalProperties: false,
 };
+
+type SubscriptionInfoInput = {subscriptionId?: string};
+type BillingUsageInput = {startDate?: string; endDate?: string; metric?: "all" | "agents" | "executions" | "tokens"};
+type BillingPlanLimits = {agents: number; executions: number; tokens: number; storage: number};
 
 export class GetSubscriptionInfoTool extends BaseTool {
   readonly definition = {
@@ -72,7 +77,7 @@ export class GetSubscriptionInfoTool extends BaseTool {
   protected async run(input: any, context: ToolExecutionContext): Promise<any> {
     const { subscriptionId } = input;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.WorkspaceSubscriptionWhereInput = { workspaceId: context.workspaceId };
     if (subscriptionId) where.id = subscriptionId;
 
     const subscription = await db.workspaceSubscription.findFirst({
@@ -226,7 +231,7 @@ export class GetUsageInformationTool extends BaseTool {
       orderBy: { createdAt: "desc" },
     });
 
-    const limits = subscription?.billingPlan as any || { agents: 10, executions: 10000, tokens: 1000000, storage: 10737418240 };
+    const limits: BillingPlanLimits = subscription?.billingPlan ? {agents: subscription.billingPlan.maxAgents, executions: subscription.billingPlan.maxExecutions, tokens: subscription.billingPlan.maxTokens, storage: subscription.billingPlan.maxStorageBytes} : { agents: 10, executions: 10000, tokens: 1000000, storage: 10737418240 };
 
     const [agents, executions, tokens, tokenBreakdown] = await Promise.all([
       metric === "all" || metric === "agents" ? db.aIAgent.count({ where: { workspaceId: context.workspaceId, status: "ACTIVE" } }) : 0,
@@ -241,7 +246,7 @@ export class GetUsageInformationTool extends BaseTool {
       }) : [],
     ]);
 
-    let tokensByProvider: Record<string, number> = {};
+    const tokensByProvider: Record<string, number> = {};
     for (const usage of tokenBreakdown) {
       const providerData = usage.providerBreakdown as Record<string, number> || {};
       for (const [provider, count] of Object.entries(providerData)) {
@@ -279,7 +284,7 @@ export class GetUsageInformationTool extends BaseTool {
   }
 }
 
-export function registerBillingTools(registry: any) {
+export function registerBillingTools(registry: ToolRegistry) {
   registry.register(new GetSubscriptionInfoTool());
   registry.register(new GetUsageInformationTool());
 }
