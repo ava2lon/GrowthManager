@@ -15,7 +15,7 @@ const readMemoryInputSchema = {
 };
 
 type ReadMemoryInput = {key: string; type?: "SHORT_TERM" | "LONG_TERM" | "APPROVED_FACT" | "USER_PREFERENCE"; agentId?: string};
-type WriteMemoryInput = {key: string; value: Prisma.InputJsonValue; content?: string; type?: "SHORT_TERM" | "LONG_TERM" | "APPROVED_FACT" | "USER_PREFERENCE"; agentId?: string; expiresAt?: string; tags?: string[]; metadata?: Prisma.InputJsonValue; visibility?: "agent" | "workspace" | "private"};
+type WriteMemoryInput = {key: string; value: Prisma.InputJsonValue; content?: string; type?: "SHORT_TERM" | "LONG_TERM" | "APPROVED_FACT" | "USER_PREFERENCE"; agentId?: string; expiresAt?: string; tags?: string[]; metadata?: Prisma.InputJsonValue; visibility?: "agent" | "workspace" | "private"};\ntype DeleteMemoryInput = {key: string; type?: "SHORT_TERM" | "LONG_TERM" | "APPROVED_FACT" | "USER_PREFERENCE"; agentId?: string};\ntype ListMemoryInput = {type?: "SHORT_TERM" | "LONG_TERM" | "APPROVED_FACT" | "USER_PREFERENCE"; agentId?: string; tags?: string[]; limit?: number; offset?: number};
 
 export class ReadMemoryTool extends BaseTool {
   readonly definition = {
