@@ -183,7 +183,7 @@ export async function PATCH(
       return updated;
     });
 
-    if ((competitor as any) === "NOT_FOUND") {
+    if (competitor === "NOT_FOUND") {
       return apiErrorResponse("NOT_FOUND", "Competitor not found.", 404, requestId);
     }
 
