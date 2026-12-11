@@ -7,6 +7,8 @@ import { getLinkedInCredentials, linkedinApiHeaders } from "@/lib/linkedin-auth"
 import { getPinterestCredentials } from "@/lib/pinterest-auth";
 import { Prisma } from "@prisma/client";
 
+type ReplyInboxItem = Prisma.SocialInboxItemGetPayload<{ include: { socialAccount: { select: { status: true; id: true; provider: true; credentialsEncrypted: true; metadata: true; providerUserId: true; scopes: true } } } }>;
+
 export interface ReplyExecutionResult {
   success: boolean;
   providerReplyId?: string;
@@ -167,7 +169,7 @@ export async function executeModerationAction(
  * Meta (Facebook/Instagram) Reply Execution
  */
 async function executeMetaReply(
-  item: any,
+  item: ReplyInboxItem,
   content: string,
   mediaAssetIds: string[],
   credentials: Record<string, unknown>,
