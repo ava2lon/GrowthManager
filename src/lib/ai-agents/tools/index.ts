@@ -1,5 +1,5 @@
 import "server-only";
-import { toolRegistry, getToolRegistry } from "./tools";
+import { toolRegistry, getToolRegistry } from "../tools";
 import { registerCRMTools } from "./crm-tools";
 import { registerEmailTools } from "./email-tools";
 import { registerSocialTools } from "./social-tools";

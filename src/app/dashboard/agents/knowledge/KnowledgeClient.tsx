@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { ArrowLeft, Plus, Search, Filter, ChevronDown, FileText, Upload, Database, Globe, Zap, BarChart3, Settings, MoreHorizontal, Edit, Trash2, Eye, RefreshCw } from "lucide-react";
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 
 const TYPE_ICONS: Record<string, React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>> = {
   DOCUMENT: FileText,
@@ -27,8 +28,10 @@ interface KnowledgeClientProps {
   canManage: boolean;
 }
 
+type KnowledgeSourceItem = Prisma.AIAgentKnowledgeSourceGetPayload<{ include: { agent: { select: { id: true; name: true } }; _count: { select: { documents: true; chunks: true } } } }>;
+
 export default function KnowledgeClient({ workspaceId, canManage }: KnowledgeClientProps) {
-  const [sources, setSources] = useState<any[]>([]);
+  const [sources, setSources] = useState<KnowledgeSourceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);

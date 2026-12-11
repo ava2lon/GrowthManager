@@ -6,6 +6,7 @@ import {authenticateApiKey} from "@/lib/api-key-auth";
 import {claimApiIdempotency, completeApiIdempotency, releaseApiIdempotencyClaim} from "@/lib/api-idempotency";
 import {hasMinimumWorkspaceRole} from "@/lib/workspace-access";
 import {z} from "zod";
+import {Prisma} from "@prisma/client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -217,11 +218,11 @@ export async function POST(request: Request) {
         name: parsed.data.name,
         description: parsed.data.description,
         triggerType: parsed.data.triggerType,
-        triggerConfig: parsed.data.triggerConfig as any,
+        triggerConfig: parsed.data.triggerConfig as Prisma.InputJsonValue,
         campaignId: parsed.data.campaignId,
-        actionsJson: parsed.data.actionsJson as any,
-        entryCriteriaJson: parsed.data.entryCriteriaJson as any,
-        exitCriteriaJson: parsed.data.exitCriteriaJson as any,
+        actionsJson: parsed.data.actionsJson as Prisma.InputJsonValue,
+        entryCriteriaJson: parsed.data.entryCriteriaJson as Prisma.InputJsonValue,
+        exitCriteriaJson: parsed.data.exitCriteriaJson as Prisma.InputJsonValue,
         frequencyCap: parsed.data.frequencyCap,
         frequencyPeriod: parsed.data.frequencyPeriod,
         maxExecutions: parsed.data.maxExecutions,

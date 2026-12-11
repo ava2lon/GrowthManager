@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
   const action = request.nextUrl.searchParams.get("action") || "all";
 
   try {
-    const results: Record<string, any> = {};
+    const results: Record<string, unknown> = {};
 
     if (action === "deliveries" || action === "all") {
       const deliveryResult = await processDeliveryQueue();

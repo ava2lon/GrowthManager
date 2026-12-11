@@ -4,7 +4,7 @@ import { z } from "zod";
 
 export interface ToolSchema {
   type: "object";
-  properties: Record<string, any>;
+  properties: Record<string, unknown>;
   required?: string[];
   additionalProperties?: boolean;
 }
@@ -20,12 +20,12 @@ export interface ToolDefinition {
   maxRetries: number;
   rateLimitPerMinute?: number;
   requiresApproval: boolean;
-  approvalRule?: any;
+  approvalRule?: unknown;
   requiredPermissions: string[];
   sensitiveAction: boolean;
   idempotent: boolean;
   handler: string;
-  handlerConfig: Record<string, any>;
+  handlerConfig: Record<string, unknown>;
   tags: string[];
   version: number;
   isEnabled?: boolean;
@@ -39,12 +39,12 @@ export interface ToolExecutionContext {
   stepId?: string;
   userId: string;
   agentVersion: number;
-  toolPermissions: Record<string, any>;
+  toolPermissions: Record<string, unknown>;
 }
 
 export interface ToolExecutionResult {
   success: boolean;
-  output?: any;
+  output?: unknown;
   error?: string;
   errorCode?: string;
   durationMs: number;
@@ -54,7 +54,7 @@ export interface ToolExecutionResult {
 export abstract class BaseTool {
   abstract readonly definition: ToolDefinition;
 
-  async execute(input: any, context: ToolExecutionContext): Promise<ToolExecutionResult> {
+  async execute(input: unknown, context: ToolExecutionContext): Promise<ToolExecutionResult> {
     const startTime = Date.now();
     try {
       const validatedInput = this.validateInput(input);
@@ -75,15 +75,15 @@ export abstract class BaseTool {
     }
   }
 
-  protected validateInput(input: any): any {
+  protected validateInput(input: unknown): unknown {
     return input;
   }
 
-  protected validateOutput(output: any): any {
+  protected validateOutput(output: unknown): unknown {
     return output;
   }
 
-  protected abstract run(input: any, context: ToolExecutionContext): Promise<any>;
+  protected abstract run(input: unknown, context: ToolExecutionContext): Promise<unknown>;
 
   protected async checkPermission(context: ToolExecutionContext, permission: string): Promise<boolean> {
     const membership = await db.workspaceMembership.findUnique({
@@ -99,7 +99,7 @@ export abstract class BaseTool {
     return (roleHierarchy[membership.role as keyof typeof roleHierarchy] || 0) >= (roleHierarchy[requiredRole as keyof typeof roleHierarchy] || 0);
   }
 
-  protected async generateIdempotencyKey(context: ToolExecutionContext, input: any): Promise<string> {
+  protected async generateIdempotencyKey(context: ToolExecutionContext, input: unknown): Promise<string> {
     const crypto = await import("crypto");
     const hash = crypto.createHash("sha256");
     hash.update(`${context.workspaceId}:${context.agentId}:${this.definition.name}:${JSON.stringify(input)}`);

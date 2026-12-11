@@ -1,6 +1,18 @@
 import { BaseWebhookHandler, verifyYouTubeSignature } from "./webhook-base";
 import type { NormalizedInboxEvent, NormalizedInboxItem, NormalizedConversation, WebhookVerificationResult } from "./types";
 
+type JsonRecord = Record<string, unknown>;
+function asRecord(value: unknown): JsonRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as JsonRecord : {};
+}
+function asRecords(value: unknown): JsonRecord[] {
+  return Array.isArray(value) ? value.filter((item): item is JsonRecord => item !== null && typeof item === "object" && !Array.isArray(item)) : [];
+}
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
+}
+
+
 export class YouTubeWebhookHandler extends BaseWebhookHandler {
   protected provider = "youtube";
   protected secret = "";
@@ -19,9 +31,9 @@ export class YouTubeWebhookHandler extends BaseWebhookHandler {
   }
 
   parseEvents(rawBody: string, headers: Record<string, string>): NormalizedInboxEvent[] {
-    let payload: any;
+    let payload: JsonRecord;
     try {
-      payload = JSON.parse(rawBody);
+      payload = asRecord(JSON.parse(rawBody) as unknown);
     } catch {
       return [];
     }
@@ -29,8 +41,9 @@ export class YouTubeWebhookHandler extends BaseWebhookHandler {
     const events: NormalizedInboxEvent[] = [];
 
     // YouTube PubSubHubbub sends feed entries
-    if (payload.feed?.entry) {
-      for (const entry of payload.feed.entry) {
+    const feed = asRecord(payload.feed);
+    if (Array.isArray(feed.entry)) {
+      for (const entry of asRecords(feed.entry)) {
         const parsed = this.parseEntry(entry);
         if (parsed) events.push(parsed);
       }
@@ -39,12 +52,14 @@ export class YouTubeWebhookHandler extends BaseWebhookHandler {
     return events;
   }
 
-  private parseEntry(entry: any): NormalizedInboxEvent | null {
-    const time = new Date(entry.published || entry.updated || Date.now());
-    const videoId = entry["yt:videoId"] || entry.id;
-    const authorId = entry.author?.uri?.split("/").pop() || entry.author?.['yt:userId'];
-    const authorName = entry.author?.name;
-    const content = entry.content?._text || entry.summary?._text || "[Content]";
+  private parseEntry(entry: JsonRecord): NormalizedInboxEvent | null {
+    const time = new Date(asString(entry.published) || asString(entry.updated) || Date.now());
+    const videoId = asString(entry["yt:videoId"]) || asString(entry.id);
+    const author = asRecord(entry.author);
+    const authorUri = asString(author.uri);
+    const authorId = authorUri.split("/").pop() || asString(author["yt:userId"]);
+    const authorName = asString(author.name);
+    const content = asString(asRecord(entry.content)._text) || asString(asRecord(entry.summary)._text) || "[Content]";
 
     let itemType: NormalizedInboxItem["type"] = "COMMENT";
     let normalizedType = "comment_created";
@@ -54,7 +69,7 @@ export class YouTubeWebhookHandler extends BaseWebhookHandler {
       itemType = "LIVE_CHAT";
     }
 
-    const providerItemId = entry.id ?? `${videoId}_${time.getTime()}`;
+    const providerItemId = asString(entry.id, `${videoId}_${time.getTime()}`);
     const providerConversationId = videoId;
 
     const item: NormalizedInboxItem = this.normalizeItem(

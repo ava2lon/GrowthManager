@@ -62,7 +62,7 @@ export async function GET(
 
     const { page, limit, status, sortBy, sortOrder } = query.data;
 
-    const where: any = { agentId: id };
+    const where: Prisma.AIAgentExecutionWhereInput = { agentId: id };
     if (status) where.status = status;
 
     const orderBy: Prisma.AIAgentExecutionOrderByWithRelationInput = sortBy

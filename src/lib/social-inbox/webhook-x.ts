@@ -1,6 +1,21 @@
 import { BaseWebhookHandler, verifyXSignature } from "./webhook-base";
 import type { NormalizedInboxEvent, NormalizedInboxItem, NormalizedConversation, WebhookVerificationResult } from "./types";
 
+type JsonRecord = Record<string, unknown>;
+function asRecord(value: unknown): JsonRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as JsonRecord : {};
+}
+function asRecords(value: unknown): JsonRecord[] {
+  return Array.isArray(value) ? value.filter((item): item is JsonRecord => item !== null && typeof item === "object" && !Array.isArray(item)) : [];
+}
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
+}
+function asOptionalString(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+
 export class XWebhookHandler extends BaseWebhookHandler {
   protected provider = "x";
   protected secret = "";
@@ -19,9 +34,9 @@ export class XWebhookHandler extends BaseWebhookHandler {
   }
 
   parseEvents(rawBody: string, headers: Record<string, string>): NormalizedInboxEvent[] {
-    let payload: any;
+    let payload: JsonRecord;
     try {
-      payload = JSON.parse(rawBody);
+      payload = asRecord(JSON.parse(rawBody) as unknown);
     } catch {
       return [];
     }
@@ -29,24 +44,24 @@ export class XWebhookHandler extends BaseWebhookHandler {
     const events: NormalizedInboxEvent[] = [];
 
     // Handle direct message events
-    if (payload.direct_message_events) {
-      for (const dmEvent of payload.direct_message_events) {
+    if (Array.isArray(payload.direct_message_events)) {
+      for (const dmEvent of asRecords(payload.direct_message_events)) {
         const event = this.parseDirectMessageEvent(dmEvent);
         if (event) events.push(event);
       }
     }
 
     // Handle tweet events (mentions, replies, etc.)
-    if (payload.tweet_create_events) {
-      for (const tweetEvent of payload.tweet_create_events) {
+    if (Array.isArray(payload.tweet_create_events)) {
+      for (const tweetEvent of asRecords(payload.tweet_create_events)) {
         const event = this.parseTweetEvent(tweetEvent);
         if (event) events.push(event);
       }
     }
 
     // Handle like events
-    if (payload.favorite_events) {
-      for (const likeEvent of payload.favorite_events) {
+    if (Array.isArray(payload.favorite_events)) {
+      for (const likeEvent of asRecords(payload.favorite_events)) {
         const event = this.parseLikeEvent(likeEvent);
         if (event) events.push(event);
       }
@@ -55,30 +70,32 @@ export class XWebhookHandler extends BaseWebhookHandler {
     return events;
   }
 
-  private parseDirectMessageEvent(dmEvent: any): NormalizedInboxEvent | null {
-    const message = dmEvent.message_create;
-    const senderId = message.sender_id;
-    const recipientId = message.target.recipient_id;
-    const messageData = message.message_data;
-    const time = new Date(parseInt(dmEvent.created_timestamp, 10) || Date.now());
+  private parseDirectMessageEvent(dmEvent: JsonRecord): NormalizedInboxEvent | null {
+    const message = asRecord(dmEvent.message_create);
+    const target = asRecord(message.target);
+    const messageData = asRecord(message.message_data);
+    const sender = asRecord(messageData.sender);
+    const senderId = asString(message.sender_id);
+    const recipientId = asString(target.recipient_id);
+    const time = new Date(Number(asString(dmEvent.created_timestamp)) || Date.now());
 
     // Only process inbound messages (not from our own account)
     if (senderId === recipientId) return null;
 
-    const providerConversationId = dmEvent.conversation_id ?? senderId;
-    const providerItemId = messageData.id ?? `${senderId}_${time.getTime()}`;
+    const providerConversationId = asString(dmEvent.conversation_id, senderId);
+    const providerItemId = asString(messageData.id, `${senderId}_${time.getTime()}`);
 
     const item: NormalizedInboxItem = this.normalizeItem(
       "x",
       "direct_message",
       providerItemId,
-      messageData.text ?? "[Media]",
+      asString(messageData.text, "[Media]"),
       time,
       {
         providerConversationId,
         providerAuthorId: senderId,
-        providerAuthorName: messageData.sender?.name,
-        providerAuthorHandle: messageData.sender?.screen_name,
+        providerAuthorName: asOptionalString(sender.name),
+        providerAuthorHandle: asOptionalString(sender.screen_name),
         direction: "INBOUND",
         type: "MESSAGE",
         metadata: { messageData, dmEvent },
@@ -90,25 +107,29 @@ export class XWebhookHandler extends BaseWebhookHandler {
       participantCount: 2,
       lastMessageAt: time,
       lastMessagePreview: item.content.slice(0, 200),
-      metadata: { conversationId: dmEvent.conversation_id },
+      metadata: { conversationId: asOptionalString(dmEvent.conversation_id) },
     };
 
     return this.createNormalizedEvent(
       providerItemId,
       "message.received",
-      recipientId, // Our account that received the message
+      recipientId || "unknown", // Our account that received the message
       [item],
       [conversation],
       { dmEvent }
     );
   }
 
-  private parseTweetEvent(tweetEvent: any): NormalizedInboxEvent | null {
-    const time = new Date(tweetEvent.created_at);
-    const tweetId = tweetEvent.id_str;
-    const authorId = tweetEvent.user?.id_str;
-    const authorName = tweetEvent.user?.name;
-    const authorHandle = tweetEvent.user?.screen_name;
+  private parseTweetEvent(tweetEvent: JsonRecord): NormalizedInboxEvent | null {
+    const time = new Date(asString(tweetEvent.created_at) || Date.now());
+    const tweetId = asString(tweetEvent.id_str);
+    const user = asRecord(tweetEvent.user);
+    const authorId = asOptionalString(user.id_str);
+    const authorName = asOptionalString(user.name);
+    const authorHandle = asOptionalString(user.screen_name);
+    const entities = asRecord(tweetEvent.entities);
+    const retweetedStatus = asRecord(tweetEvent.retweeted_status);
+    const quotedStatus = asRecord(tweetEvent.quoted_status);
 
     // Determine event type
     let eventType = "tweet_create";
@@ -117,30 +138,30 @@ export class XWebhookHandler extends BaseWebhookHandler {
     if (tweetEvent.in_reply_to_status_id_str) {
       eventType = "reply";
       itemType = "COMMENT";
-    } else if (tweetEvent.retweeted_status) {
+    } else if (Object.keys(retweetedStatus).length > 0) {
       eventType = "retweet";
       itemType = "REACTION";
-    } else if (tweetEvent.quoted_status) {
+    } else if (Object.keys(quotedStatus).length > 0) {
       eventType = "quote_tweet";
       itemType = "MENTION";
-    } else if (tweetEvent.entities?.user_mentions?.some((m: any) => m.id_str === tweetEvent.user?.id_str)) {
+    } else if (asRecords(entities.user_mentions).some((mention) => asString(mention.id_str) === asString(user.id_str))) {
       eventType = "mention";
       itemType = "MENTION";
     }
 
-    const providerConversationId = tweetEvent.conversation_id_str ?? tweetEvent.in_reply_to_status_id_str ?? tweetId;
-    const providerItemId = tweetId;
+    const providerConversationId = asString(tweetEvent.conversation_id_str) || asString(tweetEvent.in_reply_to_status_id_str) || tweetId;
+    const providerItemId = tweetId || `${asString(authorId)}_${time.getTime()}`;
 
     const item: NormalizedInboxItem = this.normalizeItem(
       "x",
       eventType,
       providerItemId,
-      tweetEvent.text ?? tweetEvent.full_text ?? "[Content]",
+      asString(tweetEvent.text) || asString(tweetEvent.full_text) || "[Content]",
       time,
       {
         providerConversationId,
-        providerParentItemId: tweetEvent.in_reply_to_status_id_str,
-        providerPostId: tweetEvent.retweeted_status?.id_str ?? tweetEvent.quoted_status?.id_str ?? tweetId,
+        providerParentItemId: asOptionalString(tweetEvent.in_reply_to_status_id_str),
+        providerPostId: asOptionalString(retweetedStatus.id_str) ?? asOptionalString(quotedStatus.id_str) ?? tweetId,
         providerAuthorId: authorId,
         providerAuthorName: authorName,
         providerAuthorHandle: authorHandle,
@@ -160,13 +181,14 @@ export class XWebhookHandler extends BaseWebhookHandler {
     );
   }
 
-  private parseLikeEvent(likeEvent: any): NormalizedInboxEvent | null {
-    const time = new Date(likeEvent.created_at);
-    const tweetId = likeEvent.tweet_id_str;
-    const likerId = likeEvent.user?.id_str;
-    const likerName = likeEvent.user?.name;
+  private parseLikeEvent(likeEvent: JsonRecord): NormalizedInboxEvent | null {
+    const time = new Date(asString(likeEvent.created_at) || Date.now());
+    const tweetId = asString(likeEvent.tweet_id_str);
+    const liker = asRecord(likeEvent.user);
+    const likerId = asOptionalString(liker.id_str);
+    const likerName = asOptionalString(liker.name);
 
-    const providerItemId = `${tweetId}_like_${likerId}`;
+    const providerItemId = `${tweetId}_like_${likerId ?? "unknown"}`;
 
     const item: NormalizedInboxItem = this.normalizeItem(
       "x",

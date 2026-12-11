@@ -1,6 +1,18 @@
 import { BaseWebhookHandler, verifyPinterestSignature } from "./webhook-base";
 import type { NormalizedInboxEvent, NormalizedInboxItem, NormalizedConversation, WebhookVerificationResult } from "./types";
 
+type JsonRecord = Record<string, unknown>;
+function asRecord(value: unknown): JsonRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as JsonRecord : {};
+}
+function asRecords(value: unknown): JsonRecord[] {
+  return Array.isArray(value) ? value.filter((item): item is JsonRecord => item !== null && typeof item === "object" && !Array.isArray(item)) : [];
+}
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
+}
+
+
 export class PinterestWebhookHandler extends BaseWebhookHandler {
   protected provider = "pinterest";
   protected secret = "";
@@ -19,17 +31,17 @@ export class PinterestWebhookHandler extends BaseWebhookHandler {
   }
 
   parseEvents(rawBody: string, headers: Record<string, string>): NormalizedInboxEvent[] {
-    let payload: any;
+    let payload: JsonRecord;
     try {
-      payload = JSON.parse(rawBody);
+      payload = asRecord(JSON.parse(rawBody) as unknown);
     } catch {
       return [];
     }
 
     const events: NormalizedInboxEvent[] = [];
 
-    if (payload.events) {
-      for (const event of payload.events) {
+    if (Array.isArray(payload.events)) {
+      for (const event of asRecords(payload.events)) {
         const parsed = this.parseEvent(event);
         if (parsed) events.push(parsed);
       }
@@ -38,12 +50,13 @@ export class PinterestWebhookHandler extends BaseWebhookHandler {
     return events;
   }
 
-  private parseEvent(event: any): NormalizedInboxEvent | null {
-    const eventType = event.event_type;
-    const time = new Date(event.timestamp * 1000 || Date.now());
-    const boardId = event.board_id;
-    const pinId = event.pin_id;
-    const userId = event.user_id;
+  private parseEvent(event: JsonRecord): NormalizedInboxEvent | null {
+    const eventType = asString(event.event_type);
+    const timestamp = typeof event.timestamp === "number" ? event.timestamp : Number(asString(event.timestamp));
+    const time = new Date((timestamp || Date.now() / 1000) * 1000);
+    const boardId = asString(event.board_id);
+    const pinId = asString(event.pin_id);
+    const userId = asString(event.user_id);
 
     let itemType: NormalizedInboxItem["type"] = "COMMENT";
     let normalizedType = "comment_created";
@@ -56,14 +69,14 @@ export class PinterestWebhookHandler extends BaseWebhookHandler {
       itemType = "MESSAGE";
     }
 
-    const providerItemId = event.id ?? `${pinId}_${time.getTime()}`;
+    const providerItemId = asString(event.id, `${pinId}_${time.getTime()}`);
     const providerConversationId = pinId;
 
     const item: NormalizedInboxItem = this.normalizeItem(
       "pinterest",
       normalizedType,
       providerItemId,
-      event.comment?.text ?? event.message?.text ?? "[Content]",
+      asString(asRecord(event.comment).text) || asString(asRecord(event.message).text) || "[Content]",
       time,
       {
         providerConversationId,

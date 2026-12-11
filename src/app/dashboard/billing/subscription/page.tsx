@@ -1,6 +1,3 @@
-"use client";
-
-import {useState} from "react";
 import {CreditCard, Calendar, AlertTriangle, XCircle, CheckCircle, RotateCcw, ArrowRight, Loader2} from "lucide-react";
 import Link from "next/link";
 import {requireWorkspaceContext} from "@/lib/workspace";

@@ -1,4 +1,5 @@
 import {NextResponse} from "next/server";
+import {z} from "zod";
 import {db} from "@/lib/db";
 import {apiErrorResponse, createRequestId, internalApiErrorResponse} from "@/lib/api-response";
 import {encrypt} from "@/lib/integration-crypto";
@@ -52,11 +53,14 @@ export async function GET(request: Request) {
       return NextResponse.redirect(`${process.env.NEXT_PUBLIC_APP_URL}/dashboard/seo/integrations?error=api_error`);
     }
 
-    const sitesData = await sitesResponse.json();
-    const sites = sitesData.siteEntry || [];
+    const sitesPayload = z.object({siteEntry: z.array(z.object({siteUrl: z.string(), permissionLevel: z.string()}))}).passthrough().safeParse(await sitesResponse.json());
+    if (!sitesPayload.success) {
+      return NextResponse.redirect(`${process.env.NEXT_PUBLIC_APP_URL}/dashboard/seo/integrations?error=invalid_api_response`);
+    }
+    const sites = sitesPayload.data.siteEntry;
 
     // Find matching site
-    const matchingSite = sites.find((s: any) => 
+    const matchingSite = sites.find((s) => 
       s.siteUrl.includes(property.domain) && s.permissionLevel !== "siteUnverifiedUser"
     );
 

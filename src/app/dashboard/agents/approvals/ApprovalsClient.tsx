@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { ArrowLeft, Filter, Search, ChevronDown, Eye, CheckCircle, XCircle, AlertTriangle, Clock, RefreshCw } from "lucide-react";
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 
 interface ApprovalsClientProps {
   workspaceId: string;
@@ -19,8 +20,10 @@ const STATUS_COLORS: Record<string, string> = {
   CANCELLED: "bg-slate-50 text-slate-700",
 };
 
+type ApprovalItem = Prisma.AIAgentApprovalGetPayload<{ include: { agent: { select: { id: true; name: true } }; execution: { select: { id: true; input: true; status: true } }; step: { select: { id: true; stepNumber: true; name: true } } } }>;
+
 export default function ApprovalsClient({ workspaceId, userId, userRole, canManage }: ApprovalsClientProps) {
-  const [approvals, setApprovals] = useState<any[]>([]);
+  const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -73,7 +76,7 @@ export default function ApprovalsClient({ workspaceId, userId, userRole, canMana
     }
   };
 
-  const isAssigned = (approval: any) => {
+  const isAssigned = (approval: ApprovalItem) => {
     return approval.assignedTo.includes(userId) || 
            approval.assignedRoles.includes(userRole) || 
            userRole === "OWNER" || 
