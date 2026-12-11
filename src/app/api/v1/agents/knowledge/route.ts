@@ -116,7 +116,7 @@ export async function GET(request: Request) {
 
     const { page, limit, type, status, agentId, sortBy, sortOrder } = query.data;
 
-    const where: any = { workspaceId };
+    const where: Prisma.AIAgentKnowledgeSourceWhereInput = { workspaceId };
     if (type) where.type = type;
     if (status) where.status = status;
     if (agentId) where.agentId = agentId;
