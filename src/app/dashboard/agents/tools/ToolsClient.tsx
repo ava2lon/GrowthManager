@@ -136,7 +136,7 @@ export default function ToolsClient({ workspaceId, canManage }: ToolsClientProps
         ) : filteredTools.length > 0 ? (
           <div className="p-6">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {filteredTools.map((tool: any) => {
+              {filteredTools.map((tool: AgentTool) => {
                 const Icon = CATEGORY_ICONS[tool.category] || Settings;
                 const colorClass = CATEGORY_COLORS[tool.category] || CATEGORY_COLORS.CUSTOM;
                 
