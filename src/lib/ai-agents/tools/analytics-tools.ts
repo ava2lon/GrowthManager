@@ -100,8 +100,8 @@ export class GetWorkspaceAnalyticsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { startDate, endDate, metrics, groupBy = "day", filters } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { startDate, endDate, metrics, groupBy = "day", filters } = input as WorkspaceAnalyticsInput;
 
     const start = startDate ? new Date(startDate) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const end = endDate ? new Date(endDate) : new Date();
@@ -309,8 +309,8 @@ export class GenerateReportTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { reportType, name, description, startDate, endDate, format, scheduledCron, config } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { reportType, name, description, startDate, endDate, format, scheduledCron, config } = input as GenerateReportInput;
 
     const report = await db.savedReport.create({
       data: {
@@ -394,8 +394,8 @@ export class AnalyzeAttributionTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { conversionId, lookbackDays = 30, model = "linear" } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { conversionId, lookbackDays = 30, model = "linear" } = input as AnalyzeAttributionInput;
 
     const where: Prisma.AnalyticsEventWhereInput = { workspaceId: context.workspaceId };
 
