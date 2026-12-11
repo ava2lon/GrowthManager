@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolRegistry } from "../tools";
+import type { Prisma } from "@prisma/client";
 
 const prepareEmailDraftInputSchema = {
   type: "object" as const,
@@ -18,6 +19,11 @@ const prepareEmailDraftInputSchema = {
   required: ["subject", "htmlContent"],
   additionalProperties: false,
 };
+
+type PrepareEmailDraftInput = {subject: string; preheaderText?: string; htmlContent: string; textContent?: string; fromName?: string; fromEmail?: string; replyTo?: string; tags?: string[]; metadata?: Record<string, unknown>};
+type SearchAudienceInput = {listId?: string; segmentId?: string; query?: string; filters?: Record<string, unknown>; limit?: number; offset?: number};
+type CreateCampaignInput = {name: string; subject: string; preheaderText?: string; htmlContent: string; textContent?: string; fromName?: string; fromEmail?: string; replyTo?: string; listIds: string[]; segmentIds?: string[]; scheduledAt?: string; tags?: string[]; metadata?: Record<string, unknown>};
+type DeliveryResultsInput = {campaignId: string; status?: string; limit?: number; offset?: number};
 
 export class PrepareEmailDraftTool extends BaseTool {
   readonly definition = {
@@ -144,7 +150,7 @@ export class SearchEligibleAudienceTool extends BaseTool {
   protected async run(input: any, context: ToolExecutionContext): Promise<any> {
     const { listId, segmentId, query, filters, limit = 100, offset = 0 } = input;
     
-    const where: any = { workspaceId: context.workspaceId, status: "SUBSCRIBED" };
+    const where: Prisma.EmailSubscriptionWhereInput = { workspaceId: context.workspaceId, status: "SUBSCRIBED" };
     
     if (listId) {
       where.listMemberships = { some: { listId } };
@@ -383,7 +389,7 @@ export class GetDeliveryResultsTool extends BaseTool {
       throw new Error(`Campaign not found: ${campaignId}`);
     }
 
-    const where: any = { campaignId };
+    const where: Prisma.EmailDeliveryWhereInput = { campaignId };
     if (status) where.status = status;
 
     const [deliveries, total] = await Promise.all([
@@ -433,7 +439,7 @@ export class GetDeliveryResultsTool extends BaseTool {
   }
 }
 
-export function registerEmailTools(registry: any) {
+export function registerEmailTools(registry: ToolRegistry) {
   registry.register(new PrepareEmailDraftTool());
   registry.register(new SearchEligibleAudienceTool());
   registry.register(new CreateEmailCampaignTool());
