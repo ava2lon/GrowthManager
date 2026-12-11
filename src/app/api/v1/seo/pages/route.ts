@@ -76,10 +76,10 @@ export async function GET(request: Request) {
           const imagesMissingAlt = images.filter((img) => !img.alt).length;
           
           // Get crawl issues
-          const crawlIssues = (p as any).crawlIssues || [];
+          const crawlIssues = p.crawlIssues ?? [];
           const issueCount = crawlIssues.length;
-          const criticalIssues = crawlIssues.filter((i: any) => i.severity === "CRITICAL").length;
-          const highIssues = crawlIssues.filter((i: any) => i.severity === "HIGH").length;
+          const criticalIssues = crawlIssues.filter((issue) => issue.severity === "CRITICAL").length;
+          const highIssues = crawlIssues.filter((issue) => issue.severity === "HIGH").length;
 
           return {
             id: p.id,
