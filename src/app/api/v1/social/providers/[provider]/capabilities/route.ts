@@ -26,14 +26,15 @@ export async function GET(
 
     const { provider } = await params;
     const normalizedProvider = provider.toUpperCase();
+    const providerEnum = Object.values(SocialProvider).find((candidate) => candidate === normalizedProvider);
 
-    if (!PROVIDER_CAPABILITIES[normalizedProvider]) {
+    if (!providerEnum || !PROVIDER_CAPABILITIES[normalizedProvider]) {
       return apiErrorResponse("NOT_FOUND", `Provider ${provider} not found`, 404, requestId);
     }
 
     // Get connected accounts for this provider in the workspace
     const accounts = await db.socialAccount.findMany({
-      where: { workspaceId: auth.context.workspaceId, provider: normalizedProvider as any, status: "CONNECTED" },
+      where: { workspaceId: auth.context.workspaceId, provider: providerEnum, status: "CONNECTED" },
       select: { id: true, accountName: true, providerUserId: true, scopes: true, metadata: true },
     });
 
