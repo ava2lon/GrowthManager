@@ -8,6 +8,7 @@ import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
 import { jsonObjectSchema } from "@/lib/ai-agents/validation";
 import { getToolDefinitions } from "@/lib/ai-agents/tools/index";
+import type { ToolDefinition } from "@/lib/ai-agents/tools";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,14 +55,14 @@ export async function GET(request: Request) {
     const { category, enabledOnly } = query.data;
 
     // Get tool definitions from registry
-    const toolDefs = getToolDefinitions();
+    const toolDefs: ToolDefinition[] = getToolDefinitions();
 
     let filtered = toolDefs;
     if (category) {
-      filtered = filtered.filter(t => t.category === category);
+      filtered = filtered.filter((t) => t.category === category);
     }
     if (enabledOnly) {
-      filtered = filtered.filter(t => t.isEnabled && t.availableForAgents);
+      filtered = filtered.filter((t) => t.isEnabled && t.availableForAgents);
     }
 
     // Also get workspace-registered tools

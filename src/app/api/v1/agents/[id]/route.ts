@@ -199,7 +199,6 @@ export async function PATCH(
           name: updated.name,
           description: updated.description,
           instructions: updated.instructions,
-          purpose: updated.purpose,
           modelProvider: updated.modelProvider,
           modelName: updated.modelName,
           modelSettings: updated.modelSettings as InputJsonValue,

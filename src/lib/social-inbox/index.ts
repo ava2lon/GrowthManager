@@ -35,7 +35,8 @@ export function getWebhookHandler(provider: string): ProviderWebhookHandler | nu
       );
     case "LINKEDIN":
       return new LinkedInWebhookHandler(
-        process.env.LINKEDIN_CLIENT_SECRET ?? ""
+        process.env.LINKEDIN_CLIENT_SECRET ?? "",
+        process.env.LINKEDIN_CLIENT_ID ?? ""
       );
     case "TIKTOK":
       return new TikTokWebhookHandler(
@@ -44,11 +45,13 @@ export function getWebhookHandler(provider: string): ProviderWebhookHandler | nu
       );
     case "YOUTUBE":
       return new YouTubeWebhookHandler(
-        process.env.YOUTUBE_CHANNEL_SECRET ?? ""
+        process.env.YOUTUBE_CHANNEL_SECRET ?? "",
+        process.env.YOUTUBE_CHANNEL_ID ?? ""
       );
     case "PINTEREST":
       return new PinterestWebhookHandler(
-        process.env.PINTEREST_APP_SECRET ?? ""
+        process.env.PINTEREST_APP_SECRET ?? "",
+        process.env.PINTEREST_APP_ID ?? ""
       );
     default:
       return null;

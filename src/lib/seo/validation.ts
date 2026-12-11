@@ -1,4 +1,5 @@
-import {z} from "zod";
+import { z } from "zod";
+import { jsonObjectSchema, jsonArraySchema, jsonValueSchema, type JsonObject, type JsonArray } from "@/lib/ai-agents/validation";
 
 export const seoProjectCreateSchema = z.object({
   name: z.string().min(1).max(200),
@@ -6,7 +7,7 @@ export const seoProjectCreateSchema = z.object({
   defaultLanguage: z.string().min(2).max(5).default("en"),
   defaultCountry: z.string().min(2).max(2).default("US"),
   timezone: z.string().default("UTC"),
-  settings: z.record(z.unknown()).optional(),
+  settings: jsonObjectSchema.optional(),
 });
 
 export const seoProjectUpdateSchema = seoProjectCreateSchema.partial();
@@ -21,10 +22,10 @@ export const seoPropertyCreateSchema = z.object({
   preferredDomain: z.enum(["www", "non-www"]).optional(),
   subdomain: z.string().max(63).optional(),
   pathPrefix: z.string().max(2000).optional(),
-  crawlSettings: z.record(z.unknown()).optional(),
+  crawlSettings: jsonObjectSchema.optional(),
 });
 
-export const seoPropertyUpdateSchema = seoPropertyCreateSchema.partial().omit({projectId: true});
+export const seoPropertyUpdateSchema = seoPropertyCreateSchema.partial().omit({ projectId: true });
 
 export const seoVerificationCreateSchema = z.object({
   propertyId: z.string().cuid(),
@@ -69,7 +70,7 @@ export const seoKeywordCreateSchema = z.object({
   isTracked: z.boolean().default(true),
 });
 
-export const seoKeywordUpdateSchema = seoKeywordCreateSchema.partial().omit({projectId: true});
+export const seoKeywordUpdateSchema = seoKeywordCreateSchema.partial().omit({ projectId: true });
 
 export const seoKeywordGroupCreateSchema = z.object({
   projectId: z.string().cuid(),
@@ -78,7 +79,7 @@ export const seoKeywordGroupCreateSchema = z.object({
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
 });
 
-export const seoKeywordGroupUpdateSchema = seoKeywordGroupCreateSchema.partial().omit({projectId: true});
+export const seoKeywordGroupUpdateSchema = seoKeywordGroupCreateSchema.partial().omit({ projectId: true });
 
 export const seoCompetitorCreateSchema = z.object({
   projectId: z.string().cuid(),
@@ -87,19 +88,19 @@ export const seoCompetitorCreateSchema = z.object({
   trackedKeywords: z.array(z.string().max(500)).max(100).default([]),
 });
 
-export const seoCompetitorUpdateSchema = seoCompetitorCreateSchema.partial().omit({projectId: true});
+export const seoCompetitorUpdateSchema = seoCompetitorCreateSchema.partial().omit({ projectId: true });
 
 export const seoReportCreateSchema = z.object({
   projectId: z.string().cuid(),
   name: z.string().min(1).max(200),
   type: z.enum(["TECHNICAL_AUDIT", "KEYWORD_RANKINGS", "SEARCH_PERFORMANCE", "BACKLINK_PROFILE", "COMPETITOR_ANALYSIS", "ON_PAGE_SEO", "CUSTOM"]),
   description: z.string().max(2000).optional(),
-  config: z.record(z.unknown()).default({}),
-  filters: z.record(z.unknown()).default({}),
+  config: jsonObjectSchema.default({}),
+  filters: jsonObjectSchema.default({}),
   scheduledCron: z.string().max(100).optional(),
 });
 
-export const seoReportUpdateSchema = seoReportCreateSchema.partial().omit({projectId: true});
+export const seoReportUpdateSchema = seoReportCreateSchema.partial().omit({ projectId: true });
 
 export const searchConsoleConnectSchema = z.object({
   propertyId: z.string().cuid(),
@@ -130,7 +131,7 @@ export const backlinkImportSchema = z.object({
     domainAuthority: z.number().int().min(0).max(100).optional(),
     pageAuthority: z.number().int().min(0).max(100).optional(),
     spamScore: z.number().int().min(0).max(100).optional(),
-    metadata: z.record(z.unknown()).optional(),
+    metadata: jsonObjectSchema.optional(),
   })).min(1).max(10000),
 });
 
@@ -138,7 +139,7 @@ export const seoSyncJobCreateSchema = z.object({
   projectId: z.string().cuid(),
   propertyId: z.string().cuid().optional(),
   type: z.enum(["SEARCH_CONSOLE_PERFORMANCE", "SEARCH_CONSOLE_SITEMAPS", "SEARCH_CONSOLE_COVERAGE", "BING_WEBMASTER_PERFORMANCE", "BACKLINK_IMPORT", "KEYWORD_OBSERVATIONS", "COMPETITOR_ANALYSIS", "SCHEDULED_AUDIT"]),
-  config: z.record(z.unknown()).default({}),
+  config: jsonObjectSchema.default({}),
   cronExpression: z.string().max(100).optional(),
   idempotencyKey: z.string().min(8).max(128).optional(),
 });

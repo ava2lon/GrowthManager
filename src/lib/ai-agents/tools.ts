@@ -28,6 +28,8 @@ export interface ToolDefinition {
   handlerConfig: Record<string, any>;
   tags: string[];
   version: number;
+  isEnabled?: boolean;
+  availableForAgents?: boolean;
 }
 
 export interface ToolExecutionContext {

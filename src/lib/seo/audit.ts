@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import {db} from "@/lib/db";
 import {SEOCrawler, analyzePage, CrawlOptions} from "./crawler";
 import {SEOCrawlIssueCategory, SEOCrawlIssueSeverity} from "@prisma/client";
@@ -350,7 +351,7 @@ export class SEOAuditEngine {
       title: issue.title,
       description: issue.description,
       recommendation: issue.recommendation,
-      evidence: issue.evidence,
+      evidence: issue.evidence as Prisma.InputJsonValue,
       affectedUrls: issue.affectedUrls,
     }));
 
@@ -441,7 +442,7 @@ export async function runScheduledAudit(
       startedAt: new Date(),
       completedAt: new Date(),
       reportData: {
-        issues: result.issues,
+        issues: result.issues as unknown as Prisma.InputJsonValue,
         pageCount: result.pagesAnalyzed,
         score: result.overallScore,
       },

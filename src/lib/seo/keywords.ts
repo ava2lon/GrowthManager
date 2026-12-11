@@ -147,9 +147,16 @@ export class KeywordTracker {
       isTracked?: boolean;
     }
   ): Promise<void> {
+    // Filter out null values - Prisma does not allow explicit null for optional fields in update
+    const data: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(input)) {
+      if (value !== null && value !== undefined) {
+        data[key] = value;
+      }
+    }
     await db.sEOKeyword.update({
-      where: {id: keywordId, workspaceId: this.workspaceId},
-      data: input,
+      where: { id: keywordId, workspaceId: this.workspaceId },
+      data,
     });
   }
 
@@ -191,62 +198,27 @@ export class KeywordTracker {
         impressions: input.impressions,
         ctr: input.ctr,
         date: input.date,
-        source: input.source || "SEARCH_CONSOLE",
+        source: input.source,
         device: input.device,
         country: input.country,
       },
     });
 
-    // Update keyword's current position and best position
     const updateData: Record<string, unknown> = {
       lastObservedAt: input.date,
     };
-
     if (input.position !== null) {
       updateData.currentPosition = input.position;
-      if (keyword.bestPosition === null || input.position < keyword.bestPosition) {
+      if (!keyword.bestPosition || input.position < keyword.bestPosition) {
         updateData.bestPosition = input.position;
       }
     }
-
-    if (input.searchVolume !== null) {
-      updateData.searchVolume = input.searchVolume;
-    }
+    if (input.searchVolume !== null) updateData.searchVolume = input.searchVolume;
 
     await db.sEOKeyword.update({
-      where: {id: input.keywordId},
+      where: {id: input.keywordId, workspaceId: this.workspaceId},
       data: updateData,
     });
-  }
-
-  async getKeywordHistory(keywordId: string, days: number = 90): Promise<Array<{
-    date: Date;
-    position: number | null;
-    clicks: number | null;
-    impressions: number | null;
-    ctr: number | null;
-    source: string;
-  }>> {
-    const since = new Date();
-    since.setDate(since.getDate() - days);
-
-    const observations = await db.sEOKeywordObservation.findMany({
-      where: {
-        keywordId,
-        workspaceId: this.workspaceId,
-        date: {gte: since},
-      },
-      orderBy: {date: "asc"},
-    });
-
-    return observations.map((o) => ({
-      date: o.date,
-      position: o.position,
-      clicks: o.clicks,
-      impressions: o.impressions,
-      ctr: o.ctr,
-      source: o.source,
-    }));
   }
 
   async getKeywordOpportunities(
@@ -397,29 +369,6 @@ export class KeywordTracker {
 
     return {created, skipped, errors};
   }
-}
-
-export async function getKeywordSuggestions(
-  seedKeyword: string,
-  language: string = "en",
-  country: string = "US"
-): Promise<string[]> {
-  // This would typically call a keyword research API
-  // For now, return basic variations
-  const variations = [
-    seedKeyword,
-    `how to ${seedKeyword}`,
-    `${seedKeyword} guide`,
-    `${seedKeyword} tips`,
-    `best ${seedKeyword}`,
-    `${seedKeyword} tools`,
-    `${seedKeyword} software`,
-    `${seedKeyword} vs`,
-    `${seedKeyword} alternative`,
-    `${seedKeyword} pricing`,
-  ];
-
-  return variations.filter((v) => v.length > 2 && v.length <= 500);
 }
 
 export async function updateKeywordObservations(keywordId: string): Promise<void> {

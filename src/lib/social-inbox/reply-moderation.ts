@@ -39,6 +39,7 @@ export async function executeReply(
     include: {
       socialAccount: {
         select: {
+          status: true,
           id: true,
           provider: true,
           credentialsEncrypted: true,
@@ -111,6 +112,7 @@ export async function executeModerationAction(
   const socialAccount = await db.socialAccount.findFirst({
     where: { id: socialAccountId, workspaceId },
     select: {
+          status: true,
       id: true,
       provider: true,
       credentialsEncrypted: true,

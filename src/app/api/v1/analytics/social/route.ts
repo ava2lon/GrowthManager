@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { apiErrorResponse, createRequestId, internalApiErrorResponse } from "@/lib/api-response";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
+import { Prisma, SocialProvider } from "@prisma/client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
     const fromDate = from ? new Date(from) : new Date(toDate.getTime() - days * 24 * 60 * 60 * 1000);
 
     const accountWhere: Prisma.SocialAccountWhereInput = { workspaceId: auth.context.workspaceId, status: "CONNECTED" };
-    if (provider) accountWhere.provider = provider as Prisma.SocialProvider;
+    if (provider) accountWhere.provider = provider as SocialProvider;
     if (accountId) accountWhere.id = accountId;
 
     const accounts = await db.socialAccount.findMany({

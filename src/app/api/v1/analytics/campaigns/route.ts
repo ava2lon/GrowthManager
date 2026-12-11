@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { apiErrorResponse, createRequestId, internalApiErrorResponse } from "@/lib/api-response";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
+import { Prisma, CampaignStatus } from "@prisma/client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
     const fromDate = from ? new Date(from) : new Date(toDate.getTime() - days * 24 * 60 * 60 * 1000);
 
     const campaignWhere: Prisma.CampaignWhereInput = { workspaceId: auth.context.workspaceId };
-    if (status) campaignWhere.status = status as Prisma.CampaignStatus;
+    if (status) campaignWhere.status = status as CampaignStatus;
 
     const campaigns = await db.campaign.findMany({
       where: campaignWhere,
@@ -60,15 +60,10 @@ export async function GET(request: Request) {
 
     const campaignIds = campaigns.map(c => c.id);
     
-    const [analyticsEvents, socialTargets, contentPosts] = await Promise.all([
+    const [analyticsEvents, contentPosts] = await Promise.all([
       db.analyticsEvent.groupBy({
         by: ["utmCampaign"],
         where: { workspaceId: auth.context.workspaceId, occurredAt: { gte: fromDate, lte: toDate }, utmCampaign: { in: campaignIds } },
-        _count: { id: true },
-      }),
-      db.socialPostTarget.groupBy({
-        by: ["campaignId"],
-        where: { workspaceId: auth.context.workspaceId, campaignId: { in: campaignIds }, publishedAt: { gte: fromDate, lte: toDate } },
         _count: { id: true },
       }),
       db.contentPost.groupBy({
@@ -79,7 +74,6 @@ export async function GET(request: Request) {
     ]);
 
     const eventsByCampaign = new Map(analyticsEvents.map(e => [e.utmCampaign, e._count.id]));
-    const socialByCampaign = new Map(socialTargets.map(s => [s.campaignId!, s._count.id]));
     const contentByCampaign = new Map(contentPosts.map(c => [c.campaignId!, c._count.id]));
 
     const total = await db.campaign.count({ where: campaignWhere });
@@ -90,7 +84,7 @@ export async function GET(request: Request) {
           ...c,
           budget: c.budget?.toString() || null,
           analyticsEvents: eventsByCampaign.get(c.id) || 0,
-          socialPosts: socialByCampaign.get(c.id) || 0,
+          socialPosts: 0,
           contentPosts: contentByCampaign.get(c.id) || 0,
         })),
         meta: { page, limit, total, totalPages: Math.ceil(total / limit) },

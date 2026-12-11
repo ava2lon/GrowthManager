@@ -6,6 +6,7 @@ import { hasMinimumWorkspaceRole } from "@/lib/workspace-access";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -64,7 +65,9 @@ export async function GET(
     const where: any = { agentId: id };
     if (status) where.status = status;
 
-    const orderBy = sortBy ? { [sortBy]: sortOrder } as const : { createdAt: "desc" as const };
+    const orderBy: Prisma.AIAgentExecutionOrderByWithRelationInput = sortBy
+      ? { [sortBy]: sortOrder }
+      : { startedAt: "desc" };
 
     const [executions, total] = await Promise.all([
       db.aIAgentExecution.findMany({

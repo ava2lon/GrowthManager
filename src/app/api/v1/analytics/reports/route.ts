@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { apiErrorResponse, createRequestId, internalApiErrorResponse } from "@/lib/api-response";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
+import { Prisma, ReportStatus } from "@prisma/client";
 import { generateReport, createReportExport, exportReportToCsv } from "@/lib/analytics/reports";
 
 export const runtime = "nodejs";
@@ -22,8 +22,8 @@ const createReportSchema = z.object({
   reportType: z.enum(["traffic", "acquisition", "conversions", "revenue", "attribution", "campaigns", "social", "email"]),
   config: z.object({
     dateRange: z.object({
-      from: z.string().datetime({ offset: true }),
-      to: z.string().datetime({ offset: true }),
+      from: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/),
+      to: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/),
     }),
     timezone: z.string().default("UTC"),
     filters: z.record(z.unknown()).optional(),
@@ -43,8 +43,8 @@ const exportSchema = z.object({
   reportType: z.enum(["traffic", "acquisition", "conversions", "revenue", "attribution", "campaigns", "social", "email"]),
   config: z.object({
     dateRange: z.object({
-      from: z.string().datetime({ offset: true }),
-      to: z.string().datetime({ offset: true }),
+      from: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/),
+      to: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/),
     }),
     timezone: z.string().default("UTC"),
     filters: z.record(z.unknown()).optional(),
@@ -78,7 +78,7 @@ export async function GET(request: Request) {
 
       const { page, limit, status, reportType } = exportQuery.data;
       const where: Prisma.ReportExportWhereInput = { workspaceId: auth.context.workspaceId };
-      if (status) where.status = status as Prisma.ReportStatus;
+      if (status) where.status = status as ReportStatus;
       if (reportType) where.reportType = reportType;
 
       const [exports, total] = await Promise.all([

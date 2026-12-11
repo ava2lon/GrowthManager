@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { apiErrorResponse, createRequestId, internalApiErrorResponse } from "@/lib/api-response";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
+import { Prisma, AttributionModel } from "@prisma/client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -128,7 +128,7 @@ export async function POST(request: Request) {
     const { recomputeAttributionForWorkspace } = await import("@/lib/analytics/attribution");
     const result = await recomputeAttributionForWorkspace(
       auth.context.workspaceId,
-      model as Prisma.AttributionModel | undefined,
+      model as AttributionModel | undefined,
       since ? new Date(since) : undefined
     );
 

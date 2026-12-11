@@ -10,6 +10,7 @@ import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
 import { jsonObjectSchema, jsonArraySchema } from "@/lib/ai-agents/validation";
 
+import { Prisma } from "@prisma/client";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -243,12 +244,12 @@ export async function POST(request: Request) {
           instructions: created.instructions,
           modelProvider: created.modelProvider,
           modelName: created.modelName,
-          modelSettings: created.modelSettings,
-          fallbackProviders: created.fallbackProviders,
+          modelSettings: (created.modelSettings ?? {}) as Prisma.InputJsonValue,
+          fallbackProviders: (created.fallbackProviders ?? []) as Prisma.InputJsonValue,
           enabledTools: created.enabledTools,
-          toolPermissions: created.toolPermissions,
+          toolPermissions: (created.toolPermissions ?? {}) as Prisma.InputJsonValue,
           knowledgeSourceIds: created.knowledgeSourceIds,
-          knowledgeSettings: created.knowledgeSettings,
+          knowledgeSettings: (created.knowledgeSettings ?? {}) as Prisma.InputJsonValue,
           maxSteps: created.maxSteps,
           maxDurationSeconds: created.maxDurationSeconds,
           maxTokensPerExecution: created.maxTokensPerExecution,
@@ -261,11 +262,11 @@ export async function POST(request: Request) {
           scheduleTimezone: created.scheduleTimezone,
           scheduleEnabled: created.scheduleEnabled,
           requireApprovalFor: created.requireApprovalFor,
-          approvalPolicy: created.approvalPolicy,
+          approvalPolicy: (created.approvalPolicy ?? {}) as Prisma.InputJsonValue,
           canDelegate: created.canDelegate,
           maxDelegationDepth: created.maxDelegationDepth,
           tags: created.tags,
-          metadata: created.metadata,
+          metadata: (created.metadata ?? {}) as Prisma.InputJsonValue,
           createdBy: userId || "api",
         },
       });

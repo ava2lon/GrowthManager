@@ -459,6 +459,7 @@ export async function analyzePage(result: CrawlResult): Promise<PageAnalysis> {
     externalLinks: [],
     wordCount: 0,
     contentHash: "",
+    redirectChain: result.redirectChain,
     issues: [],
   };
 
@@ -513,7 +514,8 @@ export async function analyzePage(result: CrawlResult): Promise<PageAnalysis> {
   analysis.canonicalUrl = canonical?.getAttribute("href")?.trim() || null;
   if (analysis.canonicalUrl) {
     try {
-      const canonicalUrl = new URL(analysis.canonicalUrl, result.finalUrl).toString();
+      const finalUrlObj = new URL(result.finalUrl);
+      const canonicalUrl = new URL(analysis.canonicalUrl, finalUrlObj).toString();
       if (canonicalUrl !== result.finalUrl) {
         analysis.issues.push({category: "CANONICAL_URLS", severity: "MEDIUM", title: "Canonical URL differs from page URL", description: `Canonical points to: ${canonicalUrl}`});
       }
@@ -595,7 +597,8 @@ export async function analyzePage(result: CrawlResult): Promise<PageAnalysis> {
     try {
       const absolute = new URL(href, result.finalUrl).toString();
       const linkUrl = new URL(absolute);
-      if (linkUrl.hostname === result.finalUrl.hostname) {
+      const finalUrlObj = new URL(result.finalUrl);
+      if (linkUrl.hostname === finalUrlObj.hostname) {
         analysis.internalLinks.push(absolute);
       } else {
         analysis.externalLinks.push(absolute);
@@ -629,6 +632,7 @@ async function hashContent(content: string): Promise<string> {
 }
 
 export interface PageAnalysis {
+  redirectChain: string[];
   url: string;
   httpStatus: number;
   responseTimeMs: number;

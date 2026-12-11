@@ -102,7 +102,7 @@ export async function POST(
 
     // Verify payload hasn't changed
     const { ApprovalService: ApprovalServiceClass } = await import("@/lib/ai-agents/approvals");
-    const payloadValid = await ApprovalServiceClass.validateApprovalPayload(id, approval.actionPayload);
+    const payloadValid = await ApprovalServiceClass.validateApprovalPayload(id, approval.actionPayload as Record<string, any>);
     if (!payloadValid) {
       return apiErrorResponse("CONFLICT", "Action payload has been modified since approval was requested.", 409, requestId);
     }
@@ -156,13 +156,12 @@ export async function POST(
             data: {
               status: finalStatus,
               output: result.finalOutput,
-              error: result.error,
+              errorMessage: result.error,
               errorCode: result.errorCode,
               totalTokens: result.totalTokens.total,
               promptTokens: result.totalTokens.prompt,
               completionTokens: result.totalTokens.completion,
-              totalCostUsd: result.totalCost,
-              durationMs: result.durationMs,
+              actualCostUsd: result.totalCost,
               completedAt: new Date(),
               steps: { createMany: { data: result.steps.map((s, i) => ({
                 workspaceId,
