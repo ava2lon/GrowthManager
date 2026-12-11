@@ -30,6 +30,11 @@ export default async function BillingSettingsPage() {
   }
 
   const config = await getBillingData(workspace.id);
+  const enabledProviders: Record<string, boolean> = {
+    paystack: config?.paystackEnabled ?? false,
+    flutterwave: config?.flutterwaveEnabled ?? false,
+    stripe: config?.stripeEnabled ?? false,
+  };
   
   // Type assertion for billingAddress JSON field
   const billingAddress = (config?.billingAddress as {
@@ -318,7 +323,7 @@ export default async function BillingSettingsPage() {
             {id: "flutterwave", name: "Flutterwave", description: "African payments across 30+ countries with multiple payment methods", currencies: ["NGN", "USD", "GHS", "KES", "UGX", "TZS", "ZAR"]},
             {id: "stripe", name: "Stripe", description: "Global payments with 135+ currencies and advanced subscription features", currencies: ["USD", "EUR", "GBP", "NGN", "CAD", "AUD", "JPY"]},
           ].map((provider) => (
-            <div key={provider.id} className={`rounded-xl border p-4 ${(config as any)?.[`${provider.id}Enabled`] ? "border-violet-500 bg-violet-50" : "border-slate-200"}`}>
+            <div key={provider.id} className={`rounded-xl border p-4 ${enabledProviders[provider.id] ? "border-violet-500 bg-violet-50" : "border-slate-200"}`}>
               <div className="flex items-start justify-between">
                 <div>
                   <h3 className="font-semibold text-slate-900">{provider.name}</h3>
