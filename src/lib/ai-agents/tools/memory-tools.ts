@@ -49,8 +49,8 @@ export class ReadMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { key, type, agentId = context.agentId } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { key, type, agentId = context.agentId } = input as ReadMemoryInput;
     
     const where: Prisma.AIAgentMemoryWhereInput = { workspaceId: context.workspaceId, key };
     if (type) where.type = type;
@@ -130,8 +130,8 @@ export class WriteMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { key, value, content, type = "LONG_TERM", agentId = context.agentId, expiresAt, tags, metadata, visibility = "agent" } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { key, value, content, type = "LONG_TERM", agentId = context.agentId, expiresAt, tags, metadata, visibility = "agent" } = input as WriteMemoryInput;
     
     const existing = await db.aIAgentMemory.findFirst({
       where: { workspaceId: context.workspaceId, agentId, type, key },
@@ -224,10 +224,10 @@ export class DeleteMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { key, type, agentId = context.agentId } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { key, type, agentId = context.agentId } = input as DeleteMemoryInput;
     
-    const where: any = { workspaceId: context.workspaceId, key };
+    const where: Prisma.AIAgentMemoryWhereInput = { workspaceId: context.workspaceId, key };
     if (type) where.type = type;
     if (agentId) where.agentId = agentId;
 
@@ -306,10 +306,10 @@ export class ListMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { type, agentId = context.agentId, tags, limit = 50, offset = 0 } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { type, agentId = context.agentId, tags, limit = 50, offset = 0 } = input as ListMemoryInput;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.AIAgentMemoryWhereInput = { workspaceId: context.workspaceId };
     if (type) where.type = type;
     if (agentId) where.agentId = agentId;
     if (tags && tags.length > 0) where.tags = { hasSome: tags };
