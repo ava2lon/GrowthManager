@@ -29,17 +29,34 @@ export interface ProviderConfig {
   location?: string;
 }
 
+export interface ProviderToolCall {
+  id: string;
+  type: "function";
+  function: {name: string; arguments: string};
+}
+
+export interface ProviderToolDefinition {
+  type: "function";
+  function: {name: string; description: string; parameters: Record<string, unknown>};
+}
+
+interface AnthropicTextBlock {type: "text"; text: string}
+interface AnthropicToolUseBlock {type: "tool_use"; id: string; name: string; input: unknown}
+type AnthropicContentBlock = AnthropicTextBlock | AnthropicToolUseBlock;
+interface AnthropicMessageResponse {content: AnthropicContentBlock[]; usage: {input_tokens: number; output_tokens: number}; stop_reason: string; model: string}
+interface AnthropicStreamEvent {type: string; delta?: {type?: string; text?: string; partial_json?: string}; content_block?: {type?: string; id?: string; name?: string}}
+
 export interface ProviderRequest {
   model: string;
-  messages: Array<{ role: "system" | "user" | "assistant" | "tool"; content: string; toolCalls?: any[]; toolCallId?: string }>;
-  tools?: any[];
+  messages: Array<{ role: "system" | "user" | "assistant" | "tool"; content: string; toolCalls?: ProviderToolCall[]; toolCallId?: string }>;
+  tools?: ProviderToolDefinition[];
   toolChoice?: "auto" | "none" | "required" | { type: "function"; function: { name: string } };
   temperature?: number;
   maxTokens?: number;
   topP?: number;
   responseFormat?: { type: "json_object" | "text" };
   stream?: boolean;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface ProviderResponse {
@@ -212,7 +229,7 @@ export class OpenAIProvider extends BaseModelProvider {
           const data = line.slice(6).trim();
           if (data === "[DONE]") return;
           try {
-            const parsed = JSON.parse(data);
+            const parsed = JSON.parse(data) as AnthropicStreamEvent;
             const delta = parsed.choices[0]?.delta;
             if (delta?.content) {
               await onChunk({ content: delta.content });
@@ -285,9 +302,9 @@ export class AnthropicProvider extends BaseModelProvider {
       throw new Error(`Anthropic API error: ${response.status} ${JSON.stringify(error)}`);
     }
 
-    const data = await response.json();
-    const content = data.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("");
-    const toolCalls = data.content.filter((c: any) => c.type === "tool_use").map((c: any) => ({
+    const data = await response.json() as AnthropicMessageResponse;
+    const content = data.content.filter((block): block is AnthropicTextBlock => block.type === "text").map((block) => block.text).join("");
+    const toolCalls: ProviderResponse["toolCalls"] = data.content.filter((block): block is AnthropicToolUseBlock => block.type === "tool_use").map((block) => ({
       id: c.id,
       type: "function" as const,
       function: { name: c.name, arguments: JSON.stringify(c.input) },
@@ -341,7 +358,7 @@ export class AnthropicProvider extends BaseModelProvider {
     const decoder = new TextDecoder();
     let buffer = "";
     let accumulatedContent = "";
-    let toolCalls: any[] = [];
+    const toolCalls: NonNullable<ProviderResponse["toolCalls"]> = [];
 
     while (true) {
       const { done, value } = await reader.read();
