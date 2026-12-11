@@ -60,7 +60,7 @@ export async function GET(request: Request) {
 
     const { page, limit, status, agentId, sortBy, sortOrder } = query.data;
 
-    const where: any = { workspaceId };
+    const where: Prisma.AIAgentApprovalWhereInput = { workspaceId };
     if (status) where.status = status;
     if (agentId) where.agentId = agentId;
 
