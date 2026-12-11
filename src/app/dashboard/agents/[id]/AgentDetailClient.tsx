@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Edit, Play, Trash2, Copy, Zap, BarChart3, Clock, Settings, ChevronDown, MoreHorizontal, Eye, ExternalLink } from "lucide-react";
 import Link from "next/link";
 
-type AgentDetail = Prisma.AIAgentGetPayload<{include: {_count: {select: {executions: true; knowledgeSources: true; memories: true; schedules: true; triggers: true}}; executions: {take: 5; orderBy: {startedAt: "desc"}; include: {_count: {select: {steps: true}}}}}}}>;
+type AgentDetail = Prisma.AIAgentGetPayload<{ include: { _count: { select: { executions: true; knowledgeSources: true; memories: true; schedules: true; triggers: true } }; executions: { take: 5; orderBy: { startedAt: "desc" }; include: { _count: { select: { steps: true } } } } } }>;
 type AgentExecution = AgentDetail["executions"][number];
 
 interface AgentDetailClientProps {
