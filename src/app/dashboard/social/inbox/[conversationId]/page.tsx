@@ -416,8 +416,8 @@ export default function ConversationDetailPage() {
     { ...item, isParent: true },
     ...item.replies.map(reply => ({ ...reply, isReply: true, parentItemId: item.id }))
   ]).sort((a, b) => {
-    const dateA = (a as any).createdAt || (a as any).providerCreatedAt;
-    const dateB = (b as any).createdAt || (b as any).providerCreatedAt;
+    const dateA = "createdAt" in a ? a.createdAt : a.providerCreatedAt;
+    const dateB = "createdAt" in b ? b.createdAt : b.providerCreatedAt;
     return new Date(dateA).getTime() - new Date(dateB).getTime();
   });
 
