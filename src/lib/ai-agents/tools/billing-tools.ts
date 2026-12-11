@@ -231,7 +231,18 @@ export class GetUsageInformationTool extends BaseTool {
       orderBy: { createdAt: "desc" },
     });
 
-    const limits: BillingPlanLimits = subscription?.billingPlan ? {agents: subscription.billingPlan.maxAgents, executions: subscription.billingPlan.maxExecutions, tokens: subscription.billingPlan.maxTokens, storage: subscription.billingPlan.maxStorageBytes} : { agents: 10, executions: 10000, tokens: 1000000, storage: 10737418240 };
+    const planFeatures = subscription?.billingPlan.features;
+    const featureLimits = planFeatures !== null && typeof planFeatures === "object" && !Array.isArray(planFeatures)
+      ? planFeatures as Prisma.JsonObject
+      : {};
+    const limits: BillingPlanLimits = {
+      agents: typeof featureLimits.maxAgents === "number" ? featureLimits.maxAgents : 10,
+      executions: typeof featureLimits.maxExecutions === "number"
+        ? featureLimits.maxExecutions
+        : subscription?.billingPlan.maxAIGenerations ?? 10000,
+      tokens: typeof featureLimits.maxTokens === "number" ? featureLimits.maxTokens : 1000000,
+      storage: (subscription?.billingPlan.maxStorageGB ?? 10) * 1024 * 1024 * 1024,
+    };
 
     const [agents, executions, tokens, tokenBreakdown] = await Promise.all([
       metric === "all" || metric === "agents" ? db.aIAgent.count({ where: { workspaceId: context.workspaceId, status: "ACTIVE" } }) : 0,
