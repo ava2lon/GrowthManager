@@ -49,8 +49,8 @@ export class FetchUrlTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { url, method = "GET", headers = {}, body, timeout = 30000, followRedirects = true } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { url, method, headers, body, timeout, followRedirects } = fetchUrlRuntimeSchema.parse(input);
     
     // SSRF protection - block private IPs and localhost
     const parsedUrl = new URL(url);
@@ -160,8 +160,8 @@ export class SearchWebTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { query, engine = "google", maxResults = 10, safeSearch = true } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { query, engine, maxResults, safeSearch } = searchWebRuntimeSchema.parse(input);
     
     // In a real implementation, this would use a search API
     // For now, we'll return a placeholder response
