@@ -16,6 +16,7 @@ import { TikTokWebhookHandler } from "./webhook-tiktok";
 import { YouTubeWebhookHandler } from "./webhook-youtube";
 import { PinterestWebhookHandler } from "./webhook-pinterest";
 import type { ProviderWebhookHandler, NormalizedInboxEvent } from "./types";
+import type { SocialProvider } from "@prisma/client";
 
 /**
  * Get the appropriate webhook handler for a provider
@@ -83,7 +84,7 @@ export async function processWebhookPayload(
  * Map provider name to SocialProvider enum
  */
 export function mapProviderToEnum(provider: string): "INSTAGRAM" | "FACEBOOK" | "LINKEDIN" | "X" | "TIKTOK" | "YOUTUBE" | "PINTEREST" | "THREADS" | "SNAPCHAT" | "REDDIT" | "TELEGRAM" {
-  const map: Record<string, any> = {
+  const map: Record<string, SocialProvider> = {
     "instagram": "INSTAGRAM",
     "facebook": "FACEBOOK",
     "linkedin": "LINKEDIN",
