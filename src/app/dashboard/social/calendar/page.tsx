@@ -70,12 +70,12 @@ export default function SocialCalendarPage() {
 
       const response = await fetch(`/api/v1/social/posts?${params.toString()}`);
       if (!response.ok) throw new Error("Failed to fetch calendar events");
-      const result = await response.json();
+      const result = await response.json() as CalendarResponse;
       
       // Transform to calendar events
       const calendarEvents: CalendarEvent[] = result.data
-        .filter((target: any) => target.scheduledAt || target.publishedAt)
-        .map((target: any) => ({
+        .filter((target) => target.scheduledAt || target.publishedAt)
+        .map((target) => ({
           id: target.id,
           title: target.contentPost.title,
           body: target.contentPost.body,
