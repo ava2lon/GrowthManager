@@ -235,10 +235,10 @@ export async function PATCH(
       return updated;
     });
 
-    if ((keyword as any) === "NOT_FOUND") {
+    if (keyword === "NOT_FOUND") {
       return apiErrorResponse("NOT_FOUND", "Keyword not found.", 404, requestId);
     }
-    if ((keyword as any) === "GROUP_NOT_FOUND") {
+    if (keyword === "GROUP_NOT_FOUND") {
       return apiErrorResponse("NOT_FOUND", "Keyword group not found.", 404, requestId);
     }
 
