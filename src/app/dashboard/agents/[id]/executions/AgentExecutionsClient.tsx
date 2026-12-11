@@ -4,16 +4,18 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Filter, Search, ChevronDown, Eye, Download, RotateCcw } from "lucide-react";
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 
 interface AgentExecutionsClientProps {
-  agent: any;
+  agent: Prisma.AIAgentGetPayload<{}>;
   canManage: boolean;
   workspaceId: string;
 }
 
 export default function AgentExecutionsClient({ agent, canManage, workspaceId }: AgentExecutionsClientProps) {
   const router = useRouter();
-  const [executions, setExecutions] = useState<any[]>([]);
+  type AgentExecution = Prisma.AIAgentExecutionGetPayload<{include: {steps: true; _count: {select: {toolExecutions: true; approvals: true}}}}}>;
+  const [executions, setExecutions] = useState<AgentExecution[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
