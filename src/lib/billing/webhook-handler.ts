@@ -104,8 +104,8 @@ export async function processPaystackWebhook(
   });
 
   try {
-    const data = payload as Prisma.InputJsonValue;
-    const eventData = data.data;
+    const data = asRecord(payload);
+    const eventData = asRecord(data.data);
 
     switch (eventType) {
       case "charge.success":
@@ -282,8 +282,8 @@ export async function processStripeWebhook(
   });
 
   try {
-    const event = payload as Prisma.InputJsonValue;
-    const eventData = event.data.object;
+    const event = asRecord(payload);
+    const eventData = asRecord(asRecord(event.data).object);
 
     switch (eventType) {
       case "invoice.payment_succeeded":
