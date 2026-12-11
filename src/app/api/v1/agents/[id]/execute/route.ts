@@ -48,9 +48,9 @@ async function checkBudget(workspaceId: string, agentId: string, estimatedTokens
   });
 
   for (const budget of agentBudgets) {
-    let tokensUsed = budget.tokensUsed;
-    let costUsed = Number(budget.costUsedUsd);
-    let executionsUsed = budget.executionsUsed;
+    const tokensUsed = budget.tokensUsed;
+    const costUsed = Number(budget.costUsedUsd);
+    const executionsUsed = budget.executionsUsed;
 
     // Estimate new usage
     const newTokensUsed = tokensUsed + estimatedTokens;
@@ -200,8 +200,8 @@ export async function POST(
       agentVersion: agent.version,
       modelProvider: agent.modelProvider,
       modelName: agent.modelName,
-      modelSettings: agent.modelSettings as Record<string, any>,
-      input: { ...parsed.data.input, enabledTools: parsed.data.enabledTools || agent.enabledTools, toolPermissions: parsed.data.toolPermissions || agent.toolPermissions } as Record<string, any>,
+      modelSettings: agent.modelSettings as ExecutionContext["modelSettings"],
+      input: { ...parsed.data.input, enabledTools: parsed.data.enabledTools || agent.enabledTools, toolPermissions: parsed.data.toolPermissions || agent.toolPermissions } as ExecutionContext["input"],
       maxSteps: agent.maxSteps,
       maxDurationSeconds: agent.maxDurationSeconds,
       maxTokensPerExecution: agent.maxTokensPerExecution,
