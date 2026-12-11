@@ -1,6 +1,3 @@
-"use client";
-
-import {useState} from "react";
 import {CreditCard, Globe, Shield, Bell, Save, Loader2, AlertTriangle, CheckCircle} from "lucide-react";
 import {requireWorkspaceContext} from "@/lib/workspace";
 import {db} from "@/lib/db";
