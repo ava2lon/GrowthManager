@@ -1,5 +1,6 @@
 import "server-only";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolRegistry } from "../tools";
+import { z } from "zod";
 
 const fetchUrlInputSchema = {
   type: "object" as const,
@@ -14,6 +15,8 @@ const fetchUrlInputSchema = {
   required: ["url"],
   additionalProperties: false,
 };
+
+const fetchUrlRuntimeSchema = z.object({url: z.string().url(), method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).default("GET"), headers: z.record(z.string(), z.string()).default({}), body: z.unknown().optional(), timeout: z.number().int().min(1000).max(60000).default(30000), followRedirects: z.boolean().default(true)}).strict();
 
 export class FetchUrlTool extends BaseTool {
   readonly definition = {
@@ -116,6 +119,8 @@ const searchWebInputSchema = {
   additionalProperties: false,
 };
 
+const searchWebRuntimeSchema = z.object({query: z.string().min(1), engine: z.enum(["google", "bing", "duckduckgo"]).default("google"), maxResults: z.number().int().min(1).max(50).default(10), safeSearch: z.boolean().default(true)}).strict();
+
 export class SearchWebTool extends BaseTool {
   readonly definition = {
     name: "web.search",
@@ -175,7 +180,7 @@ export class SearchWebTool extends BaseTool {
   }
 }
 
-export function registerWebTools(registry: any) {
+export function registerWebTools(registry: ToolRegistry) {
   registry.register(new FetchUrlTool());
   registry.register(new SearchWebTool());
 }
