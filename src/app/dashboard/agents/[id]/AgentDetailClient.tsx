@@ -1,12 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import type { Prisma } from "@prisma/client";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Edit, Play, Trash2, Copy, Zap, BarChart3, Clock, Settings, ChevronDown, MoreHorizontal, Eye, ExternalLink } from "lucide-react";
 import Link from "next/link";
 
+type AgentDetail = Prisma.AIAgentGetPayload<{include: {_count: {select: {executions: true; knowledgeSources: true; memories: true; schedules: true; triggers: true}}; executions: {take: 5; orderBy: {startedAt: "desc"}; include: {_count: {select: {steps: true}}}}}}}>;
+type AgentExecution = AgentDetail["executions"][number];
+
 interface AgentDetailClientProps {
-  agent: any;
+  agent: AgentDetail;
   canManage: boolean;
   workspaceId: string;
 }
@@ -184,7 +188,7 @@ function MetricCard({ label, value, icon: Icon, color }: { label: string; value:
   );
 }
 
-function OverviewTab({ agent }: { agent: any }) {
+function OverviewTab({ agent }: { agent: AgentDetail }) {
   return (
     <div className="space-y-6">
       <div className="grid gap-6 lg:grid-cols-2">
@@ -262,7 +266,7 @@ function ExecutionsTab({ agent }: { agent: any }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {agent.executions.map((execution: any) => (
+              {agent.executions.map((execution: AgentExecution) => (
                 <tr key={execution.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3 font-mono text-sm text-slate-900">{execution.id.slice(0, 12)}...</td>
                   <td className="px-4 py-3">
