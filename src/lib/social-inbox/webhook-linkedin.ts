@@ -1,6 +1,18 @@
 import { BaseWebhookHandler, verifyLinkedInSignature } from "./webhook-base";
 import type { NormalizedInboxEvent, NormalizedInboxItem, NormalizedConversation, WebhookVerificationResult } from "./types";
 
+type JsonRecord = Record<string, unknown>;
+function asRecord(value: unknown): JsonRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as JsonRecord : {};
+}
+function asRecords(value: unknown): JsonRecord[] {
+  return Array.isArray(value) ? value.filter((item): item is JsonRecord => item !== null && typeof item === "object" && !Array.isArray(item)) : [];
+}
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
+}
+
+
 export class LinkedInWebhookHandler extends BaseWebhookHandler {
   protected provider = "linkedin";
   protected secret = "";
@@ -19,9 +31,9 @@ export class LinkedInWebhookHandler extends BaseWebhookHandler {
   }
 
   parseEvents(rawBody: string, headers: Record<string, string>): NormalizedInboxEvent[] {
-    let payload: any;
+    let payload: JsonRecord;
     try {
-      payload = JSON.parse(rawBody);
+      payload = asRecord(JSON.parse(rawBody) as unknown);
     } catch {
       return [];
     }
@@ -29,8 +41,8 @@ export class LinkedInWebhookHandler extends BaseWebhookHandler {
     const events: NormalizedInboxEvent[] = [];
 
     // LinkedIn sends events in a specific format
-    if (payload.elements) {
-      for (const element of payload.elements) {
+    if (Array.isArray(payload.elements)) {
+      for (const element of asRecords(payload.elements)) {
         const event = this.parseElement(element);
         if (event) events.push(event);
       }
@@ -39,11 +51,13 @@ export class LinkedInWebhookHandler extends BaseWebhookHandler {
     return events;
   }
 
-  private parseElement(element: any): NormalizedInboxEvent | null {
-    const eventType = element.$type?.split(".").pop()?.toLowerCase();
-    const time = new Date(element.createdAt || Date.now());
-    const authorId = element.actor?.id;
-    const authorName = element.actor?.name;
+  private parseElement(element: JsonRecord): NormalizedInboxEvent | null {
+    const eventType = asString(element.$type).split(".").pop()?.toLowerCase();
+    const createdAt = element.createdAt;
+    const time = new Date(typeof createdAt === "number" || typeof createdAt === "string" ? createdAt : Date.now());
+    const actor = asRecord(element.actor);
+    const authorId = asString(actor.id);
+    const authorName = asString(actor.name);
 
     let itemType: NormalizedInboxItem["type"] = "COMMENT";
     let normalizedType = "comment_created";
@@ -59,19 +73,19 @@ export class LinkedInWebhookHandler extends BaseWebhookHandler {
       itemType = "REACTION";
     }
 
-    const providerItemId = element.id ?? `${authorId}_${time.getTime()}`;
-    const providerConversationId = element.conversationId ?? element.parentId ?? element.ugcPostId;
+    const providerItemId = asString(element.id, `${authorId}_${time.getTime()}`);
+    const providerConversationId = asString(element.conversationId) || asString(element.parentId) || asString(element.ugcPostId) || providerItemId;
 
     const item: NormalizedInboxItem = this.normalizeItem(
       "linkedin",
       normalizedType,
       providerItemId,
-      element.message?.text ?? element.commentary ?? element.text ?? "[Content]",
+      asString(asRecord(element.message).text) || asString(element.commentary) || asString(element.text) || "[Content]",
       time,
       {
         providerConversationId,
-        providerParentItemId: element.parentId,
-        providerPostId: element.ugcPostId,
+        providerParentItemId: asString(element.parentId) || undefined,
+        providerPostId: asString(element.ugcPostId) || undefined,
         providerAuthorId: authorId,
         providerAuthorName: authorName,
         direction: "INBOUND",
@@ -85,7 +99,7 @@ export class LinkedInWebhookHandler extends BaseWebhookHandler {
       participantCount: 1,
       lastMessageAt: time,
       lastMessagePreview: item.content.slice(0, 200),
-      metadata: { elementType: element.$type },
+      metadata: { elementType: asString(element.$type) },
     };
 
     return this.createNormalizedEvent(
