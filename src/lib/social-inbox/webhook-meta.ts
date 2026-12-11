@@ -124,13 +124,17 @@ export class MetaWebhookHandler extends BaseWebhookHandler {
   }
 
   private parseChangeEvent(pageId: string, change: JsonRecord, time: Date): NormalizedInboxEvent | null {
-    const field = asString(change.field);\n    const value = asRecord(change.value);
+    const field = asString(change.field);
+    const value = asRecord(change.value);
     
     if (field === "comments" || field === "feed") {
       const comment = value;
       const isComment = field === "comments";
       
-      const providerItemId = asString(comment.id);\n      const providerConversationId = asString(comment.parent_id) || asString(comment.post_id) || providerItemId;\n      const providerPostId = asString(comment.post_id);\n      const author = asRecord(comment.from);
+      const providerItemId = asString(comment.id);
+      const providerConversationId = asString(comment.parent_id) || asString(comment.post_id) || providerItemId;
+      const providerPostId = asString(comment.post_id);
+      const author = asRecord(comment.from);
       
       const item: NormalizedInboxItem = this.normalizeItem(
         "meta",
@@ -140,7 +144,10 @@ export class MetaWebhookHandler extends BaseWebhookHandler {
         time,
         {
           providerConversationId,
-          providerParentItemId: asString(comment.parent_id) || undefined,\n          providerPostId,\n          providerAuthorId: asString(author.id) || undefined,\n          providerAuthorName: asString(author.name) || undefined,
+          providerParentItemId: asString(comment.parent_id) || undefined,
+          providerPostId,
+          providerAuthorId: asString(author.id) || undefined,
+          providerAuthorName: asString(author.name) || undefined,
           direction: "INBOUND",
           type: isComment ? "COMMENT" : "MENTION",
           metadata: { comment, field, pageId },
@@ -167,7 +174,9 @@ export class MetaWebhookHandler extends BaseWebhookHandler {
 
     if (field === "mention") {
       const mention = value;
-      const providerItemId = asString(mention.id);\n      const providerPostId = asString(mention.post_id);\n      const author = asRecord(mention.from);
+      const providerItemId = asString(mention.id);
+      const providerPostId = asString(mention.post_id);
+      const author = asRecord(mention.from);
 
       const item: NormalizedInboxItem = this.normalizeItem(
         "meta",
@@ -177,7 +186,8 @@ export class MetaWebhookHandler extends BaseWebhookHandler {
         time,
         {
           providerPostId,
-          providerAuthorId: asString(author.id) || undefined,\n          providerAuthorName: asString(author.name) || undefined,
+          providerAuthorId: asString(author.id) || undefined,
+          providerAuthorName: asString(author.name) || undefined,
           direction: "INBOUND",
           type: "MENTION",
           metadata: { mention, pageId },
