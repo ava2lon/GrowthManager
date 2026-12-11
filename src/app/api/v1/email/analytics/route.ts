@@ -114,7 +114,7 @@ export async function GET(request: Request) {
     });
 
     // Top campaigns (if not filtering by campaign)
-    let topCampaigns: any[] = [];
+    let topCampaigns: Awaited<ReturnType<typeof db.emailCampaign.findMany>> = [];
     if (!campaignId) {
       topCampaigns = await db.emailCampaign.findMany({
         where: {workspaceId, status: "SENT", sentCount: {gt: 0}},
