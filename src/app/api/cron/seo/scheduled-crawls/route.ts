@@ -33,7 +33,7 @@ export async function GET() {
     for (const job of dueJobs) {
       await db.sEOCrawlJob.update({
         where: {id: job.id},
-        data: {status: "IN_PROGRESS", startedAt: new Date()},
+        data: {status: "RUNNING", startedAt: new Date()},
       });
 
       processSEOCrawlJob(job.id).catch(console.error);

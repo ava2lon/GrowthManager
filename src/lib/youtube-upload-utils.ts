@@ -5,6 +5,12 @@ export type YouTubeVideoMetadata = {
   categoryId?: string;
   tags?: string[];
   publishAt?: string;
+  defaultLanguage?: string;
+  defaultAudioLanguage?: string;
+  embeddable?: boolean;
+  license?: "youtube" | "creativeCommon";
+  publicStatsViewable?: boolean;
+  madeForKids?: boolean;
 };
 
 const ALLOWED_SESSION_HOSTS = new Set(["www.googleapis.com", "youtube.googleapis.com"]);
@@ -39,7 +45,26 @@ export function validateYouTubeMetadata(value: unknown, fallbackTitle: string): 
   }
   const categoryId = typeof raw.categoryId === "string" && /^\d{1,3}$/.test(raw.categoryId)
     ? raw.categoryId : undefined;
-  return {title, description, privacyStatus, ...(categoryId ? {categoryId} : {}), ...(tags.length ? {tags} : {}), ...(publishAt ? {publishAt} : {})};
+  const defaultLanguage = typeof raw.defaultLanguage === "string" ? raw.defaultLanguage : undefined;
+  const defaultAudioLanguage = typeof raw.defaultAudioLanguage === "string" ? raw.defaultAudioLanguage : undefined;
+  const embeddable = typeof raw.embeddable === "boolean" ? raw.embeddable : undefined;
+  const license = raw.license === "creativeCommon" ? "creativeCommon" : "youtube";
+  const publicStatsViewable = typeof raw.publicStatsViewable === "boolean" ? raw.publicStatsViewable : undefined;
+  const madeForKids = typeof raw.madeForKids === "boolean" ? raw.madeForKids : undefined;
+  return {
+    title,
+    description,
+    privacyStatus,
+    ...(categoryId ? {categoryId} : {}),
+    ...(tags.length ? {tags} : {}),
+    ...(publishAt ? {publishAt} : {}),
+    ...(defaultLanguage ? {defaultLanguage} : {}),
+    ...(defaultAudioLanguage ? {defaultAudioLanguage} : {}),
+    ...(embeddable !== undefined ? {embeddable} : {}),
+    ...(license ? {license} : {}),
+    ...(publicStatsViewable !== undefined ? {publicStatsViewable} : {}),
+    ...(madeForKids !== undefined ? {madeForKids} : {}),
+  };
 }
 
 export function validateYouTubeSessionUrl(value: string): URL {

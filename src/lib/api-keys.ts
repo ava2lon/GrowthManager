@@ -7,11 +7,13 @@ export const API_KEY_SCOPES = [
   "content:read", "content:write",
   "campaigns:read", "campaigns:write",
   "social:read", "social:write",
-  "analytics:read",
+  "analytics:read", "analytics:write",
   "webhooks:read", "webhooks:write",
   "crm:read", "crm:write", "n8n:read", "n8n:write",
   "billing:read", "billing:write",
   "agents:read", "agents:write", "agents:execute",
+  "seo:read", "seo:write",
+  "email:read", "email:write",
 ] as const;
 
 export type ApiKeyScope = typeof API_KEY_SCOPES[number];

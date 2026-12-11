@@ -3,15 +3,17 @@ import type { NormalizedInboxEvent, NormalizedInboxItem, NormalizedConversation,
 
 export class LinkedInWebhookHandler extends BaseWebhookHandler {
   protected provider = "linkedin";
-  
+  protected secret = "";
+
   constructor(
-    private readonly clientSecret: string
+    private readonly clientSecret: string,
+    private readonly clientId: string
   ) {
     super();
     this.secret = clientSecret;
   }
 
-  verifySignature(rawBody: string, headers: Record<string, string>): WebhookVerificationResult {
+  async verifySignature(rawBody: string, headers: Record<string, string>): Promise<WebhookVerificationResult> {
     const signature = headers["x-li-signature"] ?? headers["X-Li-Signature"];
     return verifyLinkedInSignature(rawBody, signature, this.clientSecret);
   }
@@ -26,180 +28,73 @@ export class LinkedInWebhookHandler extends BaseWebhookHandler {
 
     const events: NormalizedInboxEvent[] = [];
 
-    // LinkedIn sends events as an array
-    const eventArray = Array.isArray(payload) ? payload : [payload];
-
-    for (const event of eventArray) {
-      const parsed = this.parseEvent(event);
-      if (parsed) events.push(parsed);
+    // LinkedIn sends events in a specific format
+    if (payload.elements) {
+      for (const element of payload.elements) {
+        const event = this.parseElement(element);
+        if (event) events.push(event);
+      }
     }
 
     return events;
   }
 
-  private parseEvent(event: any): NormalizedInboxEvent | null {
-    const eventType = event.eventType ?? event.type;
-    const time = event.eventTime ? new Date(event.eventTime) : new Date();
-    const providerEventId = event.eventId ?? event.id ?? `${eventType}_${time.getTime()}`;
+  private parseElement(element: any): NormalizedInboxEvent | null {
+    const eventType = element.$type?.split(".").pop()?.toLowerCase();
+    const time = new Date(element.createdAt || Date.now());
+    const authorId = element.actor?.id;
+    const authorName = element.actor?.name;
 
-    switch (eventType) {
-      case "COMMENT_CREATED":
-      case "comment.created":
-        return this.parseCommentEvent(event, time, providerEventId);
-      case "MENTION_CREATED":
-      case "mention.created":
-        return this.parseMentionEvent(event, time, providerEventId);
-      case "MESSAGE_CREATED":
-      case "message.created":
-        return this.parseMessageEvent(event, time, providerEventId);
-      case "REACTION_CREATED":
-      case "reaction.created":
-        return this.parseReactionEvent(event, time, providerEventId);
-      default:
-        return null;
+    let itemType: NormalizedInboxItem["type"] = "COMMENT";
+    let normalizedType = "comment_created";
+
+    if (eventType === "mention") {
+      normalizedType = "mention_created";
+      itemType = "MENTION";
+    } else if (eventType === "message") {
+      normalizedType = "message_created";
+      itemType = "MESSAGE";
+    } else if (eventType === "reaction") {
+      normalizedType = "reaction_created";
+      itemType = "REACTION";
     }
-  }
 
-  private parseCommentEvent(event: any, time: Date, providerEventId: string): NormalizedInboxEvent | null {
-    const comment = event.comment ?? event;
-    const providerItemId = comment.id;
-    const providerConversationId = comment.parentCommentId ?? comment.ugcPostId;
-    const providerPostId = comment.ugcPostId;
+    const providerItemId = element.id ?? `${authorId}_${time.getTime()}`;
+    const providerConversationId = element.conversationId ?? element.parentId ?? element.ugcPostId;
 
     const item: NormalizedInboxItem = this.normalizeItem(
       "linkedin",
-      "comment_created",
+      normalizedType,
       providerItemId,
-      comment.message?.text ?? comment.body?.text ?? "[Comment]",
+      element.message?.text ?? element.commentary ?? element.text ?? "[Content]",
       time,
       {
         providerConversationId,
-        providerParentItemId: comment.parentCommentId,
-        providerPostId,
-        providerAuthorId: comment.author?.id ?? comment.actor,
-        providerAuthorName: comment.author?.name ?? comment.authorName,
+        providerParentItemId: element.parentId,
+        providerPostId: element.ugcPostId,
+        providerAuthorId: authorId,
+        providerAuthorName: authorName,
         direction: "INBOUND",
-        type: "COMMENT",
-        metadata: { comment },
+        type: itemType,
+        metadata: { element },
       }
     );
 
     const conversation: NormalizedConversation = {
-      providerConversationId: providerConversationId!,
-      participantCount: 2,
+      providerConversationId: providerConversationId ?? providerItemId,
+      participantCount: 1,
       lastMessageAt: time,
       lastMessagePreview: item.content.slice(0, 200),
-      metadata: { postId: providerPostId },
+      metadata: { elementType: element.$type },
     };
 
     return this.createNormalizedEvent(
       providerItemId,
-      "comment.created",
-      comment.author?.id ?? "unknown",
+      normalizedType,
+      authorId ?? "unknown",
       [item],
       [conversation],
-      { event }
-    );
-  }
-
-  private parseMentionEvent(event: any, time: Date, providerEventId: string): NormalizedInboxEvent | null {
-    const mention = event.mention ?? event;
-    const providerItemId = mention.id;
-    const providerPostId = mention.postId;
-
-    const item: NormalizedInboxItem = this.normalizeItem(
-      "linkedin",
-      "mention_created",
-      providerItemId,
-      mention.text ?? mention.content ?? "[Mention]",
-      time,
-      {
-        providerPostId,
-        providerAuthorId: mention.author?.id,
-        providerAuthorName: mention.author?.name,
-        direction: "INBOUND",
-        type: "MENTION",
-        metadata: { mention },
-      }
-    );
-
-    return this.createNormalizedEvent(
-      providerItemId,
-      "mention.created",
-      mention.author?.id ?? "unknown",
-      [item],
-      [],
-      { event }
-    );
-  }
-
-  private parseMessageEvent(event: any, time: Date, providerEventId: string): NormalizedInboxEvent | null {
-    const message = event.message ?? event;
-    const providerItemId = message.id;
-    const providerConversationId = message.conversationId;
-
-    const item: NormalizedInboxItem = this.normalizeItem(
-      "linkedin",
-      "message_created",
-      providerItemId,
-      message.body?.text ?? message.text ?? "[Message]",
-      time,
-      {
-        providerConversationId,
-        providerAuthorId: message.sender?.id,
-        providerAuthorName: message.sender?.name,
-        direction: "INBOUND",
-        type: "MESSAGE",
-        metadata: { message },
-      }
-    );
-
-    const conversation: NormalizedConversation = {
-      providerConversationId: providerConversationId!,
-      participantCount: 2,
-      lastMessageAt: time,
-      lastMessagePreview: item.content.slice(0, 200),
-      metadata: { conversationId: providerConversationId },
-    };
-
-    return this.createNormalizedEvent(
-      providerItemId,
-      "message.received",
-      message.sender?.id ?? "unknown",
-      [item],
-      [conversation],
-      { event }
-    );
-  }
-
-  private parseReactionEvent(event: any, time: Date, providerEventId: string): NormalizedInboxEvent | null {
-    const reaction = event.reaction ?? event;
-    const providerItemId = reaction.id;
-    const providerPostId = reaction.postId;
-
-    const item: NormalizedInboxItem = this.normalizeItem(
-      "linkedin",
-      "reaction_created",
-      providerItemId,
-      `Reacted with ${reaction.type}: ${reaction.postText?.slice(0, 100) ?? "a post"}`,
-      time,
-      {
-        providerPostId,
-        providerAuthorId: reaction.actor?.id,
-        providerAuthorName: reaction.actor?.name,
-        direction: "INBOUND",
-        type: "REACTION",
-        metadata: { reaction },
-      }
-    );
-
-    return this.createNormalizedEvent(
-      providerItemId,
-      "reaction.created",
-      reaction.actor?.id ?? "unknown",
-      [item],
-      [],
-      { event }
+      { element }
     );
   }
 

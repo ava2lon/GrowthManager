@@ -3,16 +3,18 @@ import type { NormalizedInboxEvent, NormalizedInboxItem, NormalizedConversation,
 
 export class YouTubeWebhookHandler extends BaseWebhookHandler {
   protected provider = "youtube";
-  
+  protected secret = "";
+
   constructor(
-    private readonly channelSecret: string
+    private readonly channelSecret: string,
+    private readonly channelId: string
   ) {
     super();
     this.secret = channelSecret;
   }
 
-  verifySignature(rawBody: string, headers: Record<string, string>): WebhookVerificationResult {
-    const signature = headers["x-youtube-signature"] ?? headers["X-YouTube-Signature"] ?? headers["x-hub-signature"];
+  async verifySignature(rawBody: string, headers: Record<string, string>): Promise<WebhookVerificationResult> {
+    const signature = headers["x-hub-signature"] ?? headers["X-Hub-Signature"];
     return verifyYouTubeSignature(rawBody, signature, this.channelSecret);
   }
 
@@ -26,17 +28,11 @@ export class YouTubeWebhookHandler extends BaseWebhookHandler {
 
     const events: NormalizedInboxEvent[] = [];
 
-    // YouTube PubSubHubbub notifications for comments, live chat, etc.
-    // The payload is an Atom feed or JSON with entries
+    // YouTube PubSubHubbub sends feed entries
     if (payload.feed?.entry) {
       for (const entry of payload.feed.entry) {
-        const event = this.parseEntry(entry);
-        if (event) events.push(event);
-      }
-    } else if (Array.isArray(payload)) {
-      for (const entry of payload) {
-        const event = this.parseEntry(entry);
-        if (event) events.push(event);
+        const parsed = this.parseEntry(entry);
+        if (parsed) events.push(parsed);
       }
     }
 
@@ -44,97 +40,52 @@ export class YouTubeWebhookHandler extends BaseWebhookHandler {
   }
 
   private parseEntry(entry: any): NormalizedInboxEvent | null {
-    // YouTube comment entry
-    if (entry["yt:videoId"] || entry.videoId) {
-      return this.parseCommentEntry(entry);
+    const time = new Date(entry.published || entry.updated || Date.now());
+    const videoId = entry["yt:videoId"] || entry.id;
+    const authorId = entry.author?.uri?.split("/").pop() || entry.author?.['yt:userId'];
+    const authorName = entry.author?.name;
+    const content = entry.content?._text || entry.summary?._text || "[Content]";
+
+    let itemType: NormalizedInboxItem["type"] = "COMMENT";
+    let normalizedType = "comment_created";
+
+    if (entry["yt:action"] === "live_chat") {
+      normalizedType = "live_chat_message";
+      itemType = "LIVE_CHAT";
     }
-    
-    // Live chat entry
-    if (entry["yt:liveChatId"] || entry.liveChatId) {
-      return this.parseLiveChatEntry(entry);
-    }
 
-    return null;
-  }
-
-  private parseCommentEntry(entry: any): NormalizedInboxEvent | null {
-    const videoId = entry["yt:videoId"]?.[0]?.["$t"] ?? entry.videoId;
-    const commentId = entry.id?.[0]?.["$t"] ?? entry.id;
-    const authorId = entry.author?.[0]?.uri?.[0]?.["$t"]?.split("/").pop() ?? entry.author?.[0]?.id;
-    const authorName = entry.author?.[0]?.name?.[0]?.["$t"] ?? entry.authorName;
-    const content = entry.content?.[0]?.["$t"] ?? entry.content;
-    const published = entry.published?.[0]?.["$t"] ?? entry.published;
-    const time = published ? new Date(published) : new Date();
-    const providerEventId = `comment_${commentId}_${time.getTime()}`;
-
-    if (!videoId || !commentId) return null;
+    const providerItemId = entry.id ?? `${videoId}_${time.getTime()}`;
+    const providerConversationId = videoId;
 
     const item: NormalizedInboxItem = this.normalizeItem(
       "youtube",
-      "comment_created",
-      commentId,
-      content ?? "[Comment]",
+      normalizedType,
+      providerItemId,
+      content,
       time,
       {
+        providerConversationId,
         providerPostId: videoId,
         providerAuthorId: authorId,
         providerAuthorName: authorName,
         direction: "INBOUND",
-        type: "COMMENT",
-        metadata: { entry },
-      }
-    );
-
-    return this.createNormalizedEvent(
-      providerEventId,
-      "comment.created",
-      videoId, // Will be resolved to channel socialAccountId
-      [item],
-      [],
-      { entry }
-    );
-  }
-
-  private parseLiveChatEntry(entry: any): NormalizedInboxEvent | null {
-    const liveChatId = entry["yt:liveChatId"]?.[0]?.["$t"] ?? entry.liveChatId;
-    const messageId = entry.id?.[0]?.["$t"] ?? entry.id;
-    const authorId = entry.author?.[0]?.uri?.[0]?.["$t"]?.split("/").pop() ?? entry.authorId;
-    const authorName = entry.author?.[0]?.name?.[0]?.["$t"] ?? entry.authorName;
-    const content = entry.content?.[0]?.["$t"] ?? entry.content;
-    const published = entry.published?.[0]?.["$t"] ?? entry.published;
-    const time = published ? new Date(published) : new Date();
-    const providerEventId = `livechat_${messageId}_${time.getTime()}`;
-
-    if (!liveChatId || !messageId) return null;
-
-    const item: NormalizedInboxItem = this.normalizeItem(
-      "youtube",
-      "live_chat_message",
-      messageId,
-      content ?? "[Live chat message]",
-      time,
-      {
-        providerConversationId: liveChatId,
-        providerAuthorId: authorId,
-        providerAuthorName: authorName,
-        direction: "INBOUND",
-        type: "LIVE_CHAT",
+        type: itemType,
         metadata: { entry },
       }
     );
 
     const conversation: NormalizedConversation = {
-      providerConversationId: liveChatId,
+      providerConversationId,
       participantCount: 1,
       lastMessageAt: time,
       lastMessagePreview: item.content.slice(0, 200),
-      metadata: { liveChatId },
+      metadata: { videoId },
     };
 
     return this.createNormalizedEvent(
-      providerEventId,
-      "live_chat.message",
-      liveChatId,
+      providerItemId,
+      normalizedType,
+      authorId ?? "unknown",
       [item],
       [conversation],
       { entry }

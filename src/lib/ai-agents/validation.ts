@@ -1,13 +1,12 @@
 import { z } from "zod";
 import type { InputJsonValue } from "@prisma/client/runtime/library";
 
-// Zod schema for Prisma-compatible JSON values
+// Zod schema for Prisma-compatible JSON values (non-null)
 export const jsonValueSchema: z.ZodType<InputJsonValue> = z.lazy(() =>
   z.union([
     z.string(),
     z.number(),
     z.boolean(),
-    z.null(),
     z.array(jsonValueSchema),
     z.record(z.string(), jsonValueSchema),
   ])

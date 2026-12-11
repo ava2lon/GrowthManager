@@ -37,6 +37,8 @@ export async function GET() {
     });
 
     let started = 0;
+    const endDate = new Date();
+    const startDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000); // 30 days
     for (const connection of connections) {
       // Check if sync is actually due based on frequency
       const hoursSinceSync = connection.lastSyncAt
@@ -44,18 +46,18 @@ export async function GET() {
         : Infinity;
       
       if (hoursSinceSync >= connection.syncFrequencyHours) {
-        const syncJob = await db.sEOSyncJob.create({
+        await db.sEOSyncJob.create({
           data: {
             projectId: connection.property.projectId,
             workspaceId: connection.property.workspaceId,
             propertyId: connection.propertyId,
             type: "SEARCH_CONSOLE_PERFORMANCE",
-            status: "IN_PROGRESS",
+            status: "RUNNING",
             config: {connectionId: connection.id},
           },
         });
 
-        syncSearchConsolePerformance(connection.id, syncJob.id).catch(console.error);
+        syncSearchConsolePerformance(connection.propertyId, startDate, endDate).catch(console.error);
         started++;
       }
     }

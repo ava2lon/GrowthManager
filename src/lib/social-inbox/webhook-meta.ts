@@ -3,7 +3,8 @@ import type { NormalizedInboxEvent, NormalizedInboxItem, NormalizedConversation,
 
 export class MetaWebhookHandler extends BaseWebhookHandler {
   protected provider = "meta";
-  
+  protected secret = "";
+
   constructor(
     private readonly appSecret: string,
     private readonly appId: string
@@ -12,7 +13,7 @@ export class MetaWebhookHandler extends BaseWebhookHandler {
     this.secret = appSecret;
   }
 
-  verifySignature(rawBody: string, headers: Record<string, string>): WebhookVerificationResult {
+  async verifySignature(rawBody: string, headers: Record<string, string>): Promise<WebhookVerificationResult> {
     const signature = headers["x-hub-signature-256"] ?? headers["X-Hub-Signature-256"];
     return verifyMetaSignature(rawBody, signature, this.appSecret);
   }

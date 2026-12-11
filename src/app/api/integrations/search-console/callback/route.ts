@@ -43,15 +43,7 @@ export async function GET(request: Request) {
     // Exchange code for tokens
     const tokens = await exchangeSearchConsoleCode(code);
 
-    // Create client to get property info
-    const tempClient = await createSearchConsoleClient(propertyId);
-    if (!tempClient) {
-      // We need to create a temporary client with the new tokens
-      // For now, we'll use the tokens directly
-    }
-
     // Get Search Console sites to find the matching property
-    // In a real implementation, you'd verify the property matches
     const sitesResponse = await fetch("https://www.googleapis.com/webmasters/v3/sites", {
       headers: {"Authorization": `Bearer ${tokens.access_token}`},
     });

@@ -435,7 +435,7 @@ export async function updateInboxItemStatus(
 ) {
   const item = await db.socialInboxItem.findFirst({
     where: { id: itemId, workspaceId },
-    select: { status: true, conversationId: true },
+    select: { status: true, providerConversationId: true },
   });
 
   if (!item) throw new Error("Inbox item not found");
@@ -455,11 +455,11 @@ export async function updateInboxItemStatus(
   }
   if (status === "RESOLVED") {
     updateData.resolvedAt = now;
-    updateData.resolvedByUserId = actorUserId;
+    updateData.resolvedByUser = { connect: { id: actorUserId } };
   }
   if (status === "ARCHIVED") {
     updateData.archivedAt = now;
-    updateData.archivedByUserId = actorUserId;
+    updateData.archivedByUser = { connect: { id: actorUserId } };
   }
 
   await db.$transaction(async (tx) => {
@@ -482,9 +482,9 @@ export async function updateInboxItemStatus(
     });
 
     // Update conversation unread count
-    if (item.conversationId && status === "READ" && item.status === "UNREAD") {
+    if (item.providerConversationId && status === "READ" && item.status === "UNREAD") {
       await tx.socialConversation.update({
-        where: { id: item.conversationId },
+        where: { id: item.providerConversationId },
         data: { unreadCount: { decrement: 1 } },
       });
     }
@@ -693,7 +693,7 @@ export async function logModerationAction(
       targetType: input.targetType,
       targetId: input.targetId,
       status: "PENDING",
-      requestPayload: input.requestPayload as Prisma.InputJsonObject | null,
+      requestPayload: input.requestPayload as Prisma.InputJsonValue,
       actorUserId,
     },
     include: {
@@ -733,9 +733,9 @@ export async function updateModerationActionResult(
       data: {
         status,
         providerActionId,
-        responsePayload: responsePayload as Prisma.InputJsonObject | null,
+        responsePayload: responsePayload as Prisma.InputJsonValue,
         errorCode: errorCode ?? null,
-        errorDetails: errorDetails as Prisma.InputJsonObject | null,
+        errorDetails: errorDetails as Prisma.InputJsonValue,
       },
     });
 

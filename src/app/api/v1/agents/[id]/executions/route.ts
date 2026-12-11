@@ -64,7 +64,7 @@ export async function GET(
     const where: any = { agentId: id };
     if (status) where.status = status;
 
-    const orderBy = sortBy ? { [sortBy]: sortOrder } : { createdAt: "desc" as const };
+    const orderBy = sortBy ? { [sortBy]: sortOrder } as const : { createdAt: "desc" as const };
 
     const [executions, total] = await Promise.all([
       db.aIAgentExecution.findMany({

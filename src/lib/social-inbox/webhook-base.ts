@@ -1,16 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { NormalizedInboxEvent, NormalizedInboxItem, NormalizedConversation, ProviderWebhookHandler } from "./types";
-
-export interface WebhookVerificationResult {
-  valid: boolean;
-  error?: string;
-}
+import type { NormalizedInboxEvent, NormalizedInboxItem, NormalizedConversation, ProviderWebhookHandler, WebhookVerificationResult } from "./types";
 
 export abstract class BaseWebhookHandler implements ProviderWebhookHandler {
   protected abstract secret: string;
   protected abstract provider: string;
 
-  abstract verifySignature(rawBody: string, headers: Record<string, string>): WebhookVerificationResult;
+  abstract verifySignature(rawBody: string, headers: Record<string, string>): Promise<WebhookVerificationResult>;
   abstract parseEvents(rawBody: string, headers: Record<string, string>): NormalizedInboxEvent[];
 
   getEventType(event: NormalizedInboxEvent): string {
@@ -72,7 +67,7 @@ export abstract class BaseWebhookHandler implements ProviderWebhookHandler {
 /**
  * HMAC-SHA256 signature verification (used by Meta, X, TikTok, etc.)
  */
-export function verifyHmacSha256(
+export async function verifyHmacSha256(
   rawBody: string,
   signatureHeader: string | null,
   secret: string,
@@ -81,7 +76,7 @@ export function verifyHmacSha256(
     signaturePrefix?: string; // Prefix to strip (e.g., "sha256=")
     maxClockSkewSeconds?: number;
   } = {}
-): WebhookVerificationResult {
+): Promise<WebhookVerificationResult> {
   if (!signatureHeader) {
     return { valid: false, error: "Missing signature header" };
   }
@@ -90,7 +85,7 @@ export function verifyHmacSha256(
 
   // Parse signature header (format varies by provider)
   let timestamp: string | undefined;
-  let signature: string;
+  let signature = "";
 
   if (timestampHeader && signatureHeader.includes(",")) {
     // Format: t=timestamp,sha256=signature
@@ -138,11 +133,11 @@ export function verifyHmacSha256(
 /**
  * Verify X (Twitter) webhook signature
  */
-export function verifyXSignature(
+export async function verifyXSignature(
   rawBody: string,
   signatureHeader: string | null,
   secret: string
-): WebhookVerificationResult {
+): Promise<WebhookVerificationResult> {
   return verifyHmacSha256(rawBody, signatureHeader, secret, {
     signaturePrefix: "sha256=",
     timestampHeader: "x-twitter-webhooks-signature",
@@ -152,11 +147,11 @@ export function verifyXSignature(
 /**
  * Verify Meta (Facebook/Instagram) webhook signature
  */
-export function verifyMetaSignature(
+export async function verifyMetaSignature(
   rawBody: string,
   signatureHeader: string | null,
   secret: string
-): WebhookVerificationResult {
+): Promise<WebhookVerificationResult> {
   return verifyHmacSha256(rawBody, signatureHeader, secret, {
     signaturePrefix: "sha256=",
     timestampHeader: "x-hub-signature-256",
@@ -166,11 +161,11 @@ export function verifyMetaSignature(
 /**
  * Verify TikTok webhook signature
  */
-export function verifyTikTokSignature(
+export async function verifyTikTokSignature(
   rawBody: string,
   signatureHeader: string | null,
   secret: string
-): WebhookVerificationResult {
+): Promise<WebhookVerificationResult> {
   // TikTok uses: t=timestamp,s=signature
   return verifyHmacSha256(rawBody, signatureHeader, secret, {
     timestampHeader: "tiktok-signature",
@@ -181,11 +176,11 @@ export function verifyTikTokSignature(
 /**
  * Verify LinkedIn webhook signature (uses SHA256 with client secret)
  */
-export function verifyLinkedInSignature(
+export async function verifyLinkedInSignature(
   rawBody: string,
   signatureHeader: string | null,
   secret: string
-): WebhookVerificationResult {
+): Promise<WebhookVerificationResult> {
   return verifyHmacSha256(rawBody, signatureHeader, secret, {
     signaturePrefix: "sha256=",
   });
@@ -194,11 +189,11 @@ export function verifyLinkedInSignature(
 /**
  * Verify Pinterest webhook signature
  */
-export function verifyPinterestSignature(
+export async function verifyPinterestSignature(
   rawBody: string,
   signatureHeader: string | null,
   secret: string
-): WebhookVerificationResult {
+): Promise<WebhookVerificationResult> {
   return verifyHmacSha256(rawBody, signatureHeader, secret, {
     signaturePrefix: "sha256=",
   });
@@ -207,11 +202,11 @@ export function verifyPinterestSignature(
 /**
  * Verify YouTube webhook signature (uses HMAC-SHA256 with channel secret)
  */
-export function verifyYouTubeSignature(
+export async function verifyYouTubeSignature(
   rawBody: string,
   signatureHeader: string | null,
   secret: string
-): WebhookVerificationResult {
+): Promise<WebhookVerificationResult> {
   return verifyHmacSha256(rawBody, signatureHeader, secret, {
     signaturePrefix: "sha256=",
   });

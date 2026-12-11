@@ -136,8 +136,8 @@ export async function POST(
           agentVersion: agent.version,
           modelProvider: agent.modelProvider,
           modelName: agent.modelName,
-          modelSettings: agent.modelSettings as Record<string, any>,
-          input: execution.input as Record<string, any>,
+          modelSettings: (agent.modelSettings ?? {}) as Record<string, any>,
+          input: (execution.input ?? {}) as Record<string, any>,
           maxSteps: agent.maxSteps,
           maxDurationSeconds: agent.maxDurationSeconds,
           maxTokensPerExecution: agent.maxTokensPerExecution,
@@ -165,6 +165,7 @@ export async function POST(
               durationMs: result.durationMs,
               completedAt: new Date(),
               steps: { createMany: { data: result.steps.map((s, i) => ({
+                workspaceId,
                 stepNumber: s.stepNumber,
                 type: s.type,
                 name: s.name,

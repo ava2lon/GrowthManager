@@ -80,75 +80,57 @@ async function getTikTokCredentials(workspaceId: string, accountId: string) {
   return { account, token: token.access_token };
 }
 
-async function uploadVideoToTikTok(asset: any, accessToken: string): Promise<{ uploadUrl: string; videoId: string }> {
-  // Step 1: Initialize upload
-  const initResponse = await fetch("https://open.tiktokapis.com/v2/post/publish/video/init/", {
+async function uploadVideoToTikTok(asset: { bucket: string; objectPath: string; mimeType: string; sizeBytes: bigint | number }, token: string) {
+  const response = await fetch("https://open.tiktokapis.com/v2/video/upload/", {
     method: "POST",
-    headers: { "Authorization": `Bearer ${accessToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ source_info: { source: "FILE_UPLOAD", video_size: Number(asset.sizeBytes), chunk_size: 8 * 1024 * 1024 } }),
-    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000),
+    headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      media_type: "VIDEO",
+      media_source_info: {
+        upload_type: "UPLOAD_BY_URL",
+        url: `https://${process.env.SUPABASE_STORAGE_HOST}/${asset.bucket}/${asset.objectPath}`,
+      },
+    }),
+    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30000),
   });
-  const initData = await initResponse.json().catch(() => null) as { data?: { upload_url: string; video_id: string } } | null;
-  if (!initResponse.ok || !initData?.data?.upload_url || !initData?.data?.video_id) {
-    throw new Error(initResponse.status === 401 ? "TIKTOK_AUTH_FAILED" : initResponse.status === 403 ? "TIKTOK_PERMISSION_DENIED" : initResponse.status === 429 ? "TIKTOK_RATE_LIMITED" : "TIKTOK_UPLOAD_INIT_FAILED");
+
+  const data = await response.json().catch(() => null) as { data?: { upload_url: string; video_id: string }; error?: { code: string; message: string } } | null;
+  
+  if (!response.ok || !data?.data?.upload_url || !data?.data?.video_id) {
+    throw new Error("TIKTOK_UPLOAD_INIT_FAILED");
   }
-  return { uploadUrl: initData.data.upload_url, videoId: initData.data.video_id };
+  return { uploadUrl: data.data.upload_url, videoId: data.data.video_id };
 }
 
-async function uploadVideoChunks(asset: any, uploadUrl: string, accessToken: string): Promise<void> {
-  const storage = getSupabaseStorageConfig();
-  if (asset.bucket !== storage.bucket) throw new Error("TIKTOK_MEDIA_STORAGE_MISMATCH");
-  
-  const path = asset.objectPath.split("/").map(encodeURIComponent).join("/");
-  const mediaUrl = `${storage.baseUrl}/storage/v1/object/sign/${encodeURIComponent(asset.bucket)}/${path}`;
-  const signedResponse = await fetch(mediaUrl, {
-    method: "POST", headers: { ...storageHeaders(storage.serviceKey), "Content-Type": "application/json" },
-    body: JSON.stringify({ expiresIn: 3600 }), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000),
-  });
-  const signedData = await signedResponse.json().catch(() => null) as { signedURL?: string; signedUrl?: string } | null;
-  const signedPath = signedData?.signedURL ?? signedData?.signedUrl;
-  if (!signedResponse.ok || typeof signedPath !== "string") throw new Error("TIKTOK_MEDIA_SIGNING_FAILED");
-  const normalized = signedPath.startsWith("/object/") ? "/storage/v1" + signedPath : signedPath;
-  const downloadUrl = new URL(normalized, storage.baseUrl).toString();
-
-  const videoResponse = await fetch(downloadUrl, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(300000) });
-  if (!videoResponse.ok || !videoResponse.body) throw new Error("TIKTOK_MEDIA_DOWNLOAD_FAILED");
-
-  const reader = videoResponse.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let totalRead = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    totalRead += value.byteLength;
-  }
-  const videoData = new Uint8Array(totalRead);
-  let pos = 0;
-  for (const chunk of chunks) { videoData.set(chunk, pos); pos += chunk.length; }
-
-  // Upload in chunks
-  const chunkSize = 8 * 1024 * 1024;
-  for (let offset = 0; offset < videoData.length; offset += chunkSize) {
-    const chunk = videoData.slice(offset, Math.min(offset + chunkSize, videoData.length));
-    const end = offset + chunk.length;
-    const contentRange = `bytes ${offset}-${end - 1}/${videoData.length}`;
-    
-    const response = await fetch(uploadUrl, {
+async function uploadVideoChunks(asset: { bucket: string; objectPath: string; mimeType: string; sizeBytes: bigint | number }, uploadUrl: string, token: string) {
+  const { bucket, objectPath } = asset;
+  const size = Number(asset.sizeBytes);
+  const config = getSupabaseStorageConfig();
+  const url = `${config.baseUrl}/${bucket}/${objectPath}`;
+  const headers = storageHeaders(config.serviceKey);
+  let offset = 0;
+  const chunkSize = 10 * 1024 * 1024; // 10MB chunks
+  while (offset < size) {
+    const end = Math.min(offset + chunkSize, size) - 1;
+    const range = `bytes=${offset}-${end}`;
+    const chunkResponse = await fetch(url, { headers: { ...headers, Range: range }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(60000) });
+    if (!chunkResponse.ok || !chunkResponse.body) throw new Error("TIKTOK_CHUNK_FETCH_FAILED");
+    const uploadResponse = await fetch(uploadUrl, {
       method: "PUT",
-      headers: { "Content-Range": contentRange, "Content-Type": asset.mimeType },
-      body: chunk,
+      headers: { "Authorization": `Bearer ${token}`, "Content-Range": range, "Content-Type": "video/mp4" },
+      body: chunkResponse.body,
       cache: "no-store", redirect: "error", signal: AbortSignal.timeout(120000),
     });
-    if (response.status !== 200 && response.status !== 308 && response.status !== 201) {
-      throw new Error("TIKTOK_CHUNK_UPLOAD_FAILED");
+    if (!uploadResponse.ok) {
+      const errorText = await uploadResponse.text().catch(() => "");
+      throw new Error(`TIKTOK_CHUNK_UPLOAD_FAILED: ${uploadResponse.status} ${errorText}`);
     }
+    offset = end + 1;
   }
 }
 
 export async function publishTikTokTarget(input: { targetId: string; workspaceId: string; actorUserId?: string | null; allowedStatuses?: ("DRAFT" | "SCHEDULED")[] }): Promise<Result> {
   const allowed = input.allowedStatuses ?? ["DRAFT", "SCHEDULED"];
-  
   const target = await db.socialPostTarget.findFirst({
     where: { id: input.targetId, workspaceId: input.workspaceId, provider: "TIKTOK", status: { in: allowed } },
     include: {
@@ -240,16 +222,17 @@ export async function publishTikTokTarget(input: { targetId: string; workspaceId
       return failTarget({ targetId: input.targetId, workspaceId: input.workspaceId, code });
     }
 
+    const publishId = postData.data.publish_id;
     const finishedAt = new Date();
     // TikTok doesn't support scheduling via API - must be done in app
     await db.$transaction(async tx => {
       await tx.socialPostTarget.update({
         where: { id: target.id },
-        data: { status: "PUBLISHED", providerPostId: postData.data.publish_id, publishedAt: finishedAt, nextCheckAt: null, errorCode: null },
+        data: { status: "PUBLISHED", providerPostId: publishId, publishedAt: finishedAt, nextCheckAt: null, errorCode: null },
       });
       await tx.socialPublishAttempt.update({
         where: { id: attempt.id },
-        data: { status: "PUBLISHED", providerPostId: postData.data.publish_id, finishedAt, durationMs: Math.max(0, Date.now() - Date.now()) },
+        data: { status: "PUBLISHED", providerPostId: publishId, finishedAt, durationMs: Math.max(0, Date.now() - Date.now()) },
       });
       const remaining = await tx.socialPostTarget.count({
         where: { workspaceId: input.workspaceId, contentPostId: target.contentPostId, status: { notIn: ["PUBLISHED", "SCHEDULED"] } },
@@ -262,11 +245,11 @@ export async function publishTikTokTarget(input: { targetId: string; workspaceId
         workspaceId: input.workspaceId, userId: input.actorUserId ?? null,
         action: "social_post.published",
         entityType: "ContentPost", entityId: target.contentPostId,
-        metadata: { provider: "TIKTOK", targetId: target.id, publishId: postData.data.publish_id },
+        metadata: { provider: "TIKTOK", targetId: target.id, publishId },
       }});
     });
 
-    return { status: "PUBLISHED", postId: postData.data.publish_id };
+    return { status: "PUBLISHED", postId: publishId };
   } catch (error) {
     const code = error instanceof Error ? error.message : "TIKTOK_PUBLISH_FAILED";
     return failTarget({ targetId: input.targetId, workspaceId: input.workspaceId, code });

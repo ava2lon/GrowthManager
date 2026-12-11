@@ -1,5 +1,5 @@
-import {encrypt, decrypt} from "@/lib/integration-crypto";
-import {db} from "@/lib/db";
+import { encrypt, decrypt } from "@/lib/integration-crypto";
+import { db } from "@/lib/db";
 
 export interface SearchConsoleTokenResponse {
   access_token: string;
@@ -176,7 +176,7 @@ export class SearchConsoleClient {
 
       if (!retryResponse.ok) {
         const error = await retryResponse.text();
-        throw new Error(`Search Console API error: ${retryResponse.status} - ${error}`);
+        throw new Error(`Search Console API error after token refresh: ${error}`);
       }
 
       return retryResponse.json();
@@ -184,7 +184,7 @@ export class SearchConsoleClient {
 
     if (!response.ok) {
       const error = await response.text();
-      throw new Error(`Search Console API error: ${response.status} - ${error}`);
+      throw new Error(`Search Console API error: ${error}`);
     }
 
     return response.json();
@@ -195,40 +195,21 @@ export class SearchConsoleClient {
     return response.siteEntry || [];
   }
 
-  async addSite(siteUrl: string): Promise<void> {
-    await this.request("/sites", {
-      method: "PUT",
-      body: JSON.stringify({siteUrl}),
-    });
-  }
-
-  async deleteSite(siteUrl: string): Promise<void> {
-    await this.request(`/sites/${encodeURIComponent(siteUrl)}`, {
-      method: "DELETE",
-    });
-  }
-
-  async getSitemaps(siteUrl: string): Promise<SearchConsoleSitemap[]> {
-    const response = await this.request<{sitemap: SearchConsoleSitemap[]}>(`/sites/${encodeURIComponent(siteUrl)}/sitemaps`);
+  async listSitemaps(siteUrl: string): Promise<SearchConsoleSitemap[]> {
+    const encodedSiteUrl = encodeURIComponent(siteUrl);
+    const response = await this.request<{sitemap: SearchConsoleSitemap[]}>(`/sites/${encodedSiteUrl}/sitemaps`);
     return response.sitemap || [];
   }
 
   async submitSitemap(siteUrl: string, feedPath: string): Promise<void> {
-    await this.request(`/sites/${encodeURIComponent(siteUrl)}/sitemaps`, {
-      method: "PUT",
+    const encodedSiteUrl = encodeURIComponent(siteUrl);
+    await this.request(`/sites/${encodedSiteUrl}/sitemaps`, {
+      method: "POST",
       body: JSON.stringify({feedpath: feedPath}),
     });
   }
 
-  async deleteSitemap(siteUrl: string, feedPath: string): Promise<void> {
-    await this.request(`/sites/${encodeURIComponent(siteUrl)}/sitemaps/${encodeURIComponent(feedPath)}`, {
-      method: "DELETE",
-    });
-  }
-
-  async querySearchAnalytics(
-    request: SearchConsoleSearchAnalyticsQueryRequest
-  ): Promise<SearchConsoleSearchAnalyticsResponse> {
+  async querySearchAnalytics(request: SearchConsoleSearchAnalyticsQueryRequest): Promise<SearchConsoleSearchAnalyticsResponse> {
     return this.request("/searchAnalytics/query", {
       method: "POST",
       body: JSON.stringify(request),

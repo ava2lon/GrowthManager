@@ -68,7 +68,7 @@ export async function processWebhookPayload(
     throw new Error(`No webhook handler for provider: ${provider}`);
   }
 
-  const verification = handler.verifySignature(rawBody, headers);
+  const verification = await handler.verifySignature(rawBody, headers);
   if (!verification.valid) {
     throw new Error(`Webhook signature verification failed: ${verification.error}`);
   }

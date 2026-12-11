@@ -241,7 +241,6 @@ export async function POST(request: Request) {
           name: created.name,
           description: created.description,
           instructions: created.instructions,
-          purpose: created.purpose,
           modelProvider: created.modelProvider,
           modelName: created.modelName,
           modelSettings: created.modelSettings,

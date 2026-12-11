@@ -102,9 +102,14 @@ export interface NoteInput {
 }
 
 export interface ProviderWebhookHandler {
-  verifySignature(rawBody: string, headers: Record<string, string>): boolean;
+  verifySignature(rawBody: string, headers: Record<string, string>): Promise<WebhookVerificationResult>;
   parseEvents(rawBody: string, headers: Record<string, string>): NormalizedInboxEvent[];
   getEventType(event: NormalizedInboxEvent): string;
+}
+
+export interface WebhookVerificationResult {
+  valid: boolean;
+  error?: string;
 }
 
 export interface NormalizedInboxEvent {
@@ -119,43 +124,56 @@ export interface NormalizedInboxEvent {
 
 export const PROVIDER_ITEM_TYPE_MAP: Record<string, SocialInboxItemType> = {
   // Meta (Facebook/Instagram)
+  "meta:comment": "COMMENT",
+  "meta:mention": "MENTION",
+  "meta:message": "MESSAGE",
+  "meta:reaction": "REACTION",
+  "meta:review": "REVIEW",
+  "meta:story_reply": "STORY_REPLY",
+  "meta:live_chat": "LIVE_CHAT",
+  
+  // X (Twitter)
+  "x:tweet_create": "MENTION",
+  "x:tweet_delete": "MENTION",
+  "x:direct_message": "MESSAGE",
+  "x:like": "REACTION",
+  "x:retweet": "REACTION",
+  "x:reply": "COMMENT",
+  "x:quote_tweet": "MENTION",
+  "x:mention": "MENTION",
+  
+  // LinkedIn
+  "linkedin:comment_created": "COMMENT",
+  "linkedin:mention_created": "MENTION",
+  "linkedin:message_created": "MESSAGE",
+  "linkedin:reaction_created": "REACTION",
+  
+  // TikTok
+  "tiktok:comment_create": "COMMENT",
+  "tiktok:mention_create": "MENTION",
+  "tiktok:message_create": "MESSAGE",
+  "tiktok:like_create": "REACTION",
+  
+  // YouTube
+  "youtube:comment_created": "COMMENT",
+  "youtube:live_chat_message": "LIVE_CHAT",
+  
+  // Pinterest
+  "pinterest:comment_created": "COMMENT",
+  "pinterest:message_created": "MESSAGE",
+  
+  // Generic fallbacks
   "comment": "COMMENT",
   "mention": "MENTION",
   "message": "MESSAGE",
   "reaction": "REACTION",
-  "review": "REVIEW",
-  "story_reply": "STORY_REPLY",
-  "live_chat": "LIVE_CHAT",
-  
-  // X (Twitter)
-  "tweet_create": "MENTION",
-  "tweet_delete": "MENTION",
-  "direct_message": "MESSAGE",
   "like": "REACTION",
   "retweet": "REACTION",
   "reply": "COMMENT",
   "quote_tweet": "MENTION",
-  "mention": "MENTION",
-  
-  // LinkedIn
-  "comment_created": "COMMENT",
-  "mention_created": "MENTION",
-  "message_created": "MESSAGE",
-  "reaction_created": "REACTION",
-  
-  // TikTok
-  "comment_create": "COMMENT",
-  "mention_create": "MENTION",
-  "message_create": "MESSAGE",
-  "like_create": "REACTION",
-  
-  // YouTube
-  "comment_created": "COMMENT",
-  "live_chat_message": "LIVE_CHAT",
-  
-  // Pinterest
-  "comment_created": "COMMENT",
-  "message_created": "MESSAGE",
+  "story_reply": "STORY_REPLY",
+  "live_chat": "LIVE_CHAT",
+  "review": "REVIEW",
 };
 
 export function normalizeProviderItemType(provider: SocialProvider, rawType: string): SocialInboxItemType {

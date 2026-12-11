@@ -421,3 +421,34 @@ export async function getKeywordSuggestions(
 
   return variations.filter((v) => v.length > 2 && v.length <= 500);
 }
+
+export async function updateKeywordObservations(keywordId: string): Promise<void> {
+  const keyword = await db.sEOKeyword.findUnique({
+    where: { id: keywordId },
+    include: {
+      property: {
+        select: {
+          id: true,
+          workspaceId: true,
+          searchConsolePropertyId: true,
+        },
+      },
+    },
+  });
+
+  if (!keyword || !keyword.property?.searchConsolePropertyId) {
+    throw new Error("Keyword or Search Console property not found");
+  }
+
+  const { syncSearchConsolePerformance } = await import("./search-console");
+  const startDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000); // 30 days
+  const endDate = new Date();
+
+  await syncSearchConsolePerformance(keyword.property.id, startDate, endDate);
+
+  // Update keyword's lastObservedAt
+  await db.sEOKeyword.update({
+    where: { id: keywordId },
+    data: { lastObservedAt: new Date() },
+  });
+}
