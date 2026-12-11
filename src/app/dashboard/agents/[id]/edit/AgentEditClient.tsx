@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Save, AlertCircle } from "lucide-react";
 import Link from "next/link";
-import type { Prisma } from "@prisma/client";
+import type { AIAgent } from "@prisma/client";
 
 const PURPOSES = [
   "GROWTH_AUTOMATION", "CRM_AUTOMATION", "EMAIL_MARKETING", "SOCIAL_MEDIA",
@@ -23,7 +23,7 @@ const MODEL_PROVIDERS = [
 const STATUSES = ["ACTIVE", "ARCHIVED", "DISABLED"];
 
 interface AgentEditClientProps {
-  agent: Prisma.AIAgentGetPayload<{}>;
+  agent: AIAgent;
   workspaceId: string;
 }
 
