@@ -1,23 +1,24 @@
 import { requireWorkspaceContext } from "@/lib/workspace";
 import { db } from "@/lib/db";
 import { format } from "date-fns";
+import type { Prisma } from "@prisma/client";
 
 export default async function AttributionPage({ searchParams }: { searchParams: Promise<{ days?: string; model?: string }> }) {
   const params = await searchParams;
   const allowedWindows = [7, 30, 90, 365] as const;
   const parsedDays = Number(params.days);
   const days = (allowedWindows as readonly number[]).includes(parsedDays) ? parsedDays : 30;
-  const model = params.model || "LINEAR";
+  const models = ["FIRST_TOUCH", "LAST_TOUCH", "LINEAR", "POSITION_BASED", "TIME_DECAY"] as const;
+  const requestedModel = params.model;
+  const model = (models.includes(requestedModel as (typeof models)[number]) ? requestedModel : "LINEAR") as Prisma.AttributionResultWhereInput["model"];
 
   const { workspace } = await requireWorkspaceContext();
   const now = new Date();
   const since = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
 
-  const models = ["FIRST_TOUCH", "LAST_TOUCH", "LINEAR", "POSITION_BASED", "TIME_DECAY"] as const;
-
   const [results, totalCount, config] = await Promise.all([
     db.attributionResult.findMany({
-      where: { workspaceId: workspace.id, model: model as any, computedAt: { gte: since, lte: now } },
+      where: { workspaceId: workspace.id, model, computedAt: { gte: since, lte: now } },
       orderBy: { computedAt: "desc" },
       take: 50,
       select: {
