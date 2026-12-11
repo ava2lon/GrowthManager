@@ -74,8 +74,8 @@ export class GetSubscriptionInfoTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { subscriptionId } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { subscriptionId } = input as SubscriptionInfoInput;
     
     const where: Prisma.WorkspaceSubscriptionWhereInput = { workspaceId: context.workspaceId };
     if (subscriptionId) where.id = subscriptionId;
@@ -219,8 +219,8 @@ export class GetUsageInformationTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { startDate, endDate, metric = "all" } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { startDate, endDate, metric = "all" } = input as BillingUsageInput;
     
     const start = startDate ? new Date(startDate) : new Date(new Date().setDate(1));
     const end = endDate ? new Date(endDate) : new Date();
