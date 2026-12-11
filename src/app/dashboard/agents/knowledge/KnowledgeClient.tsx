@@ -28,7 +28,7 @@ interface KnowledgeClientProps {
   canManage: boolean;
 }
 
-type KnowledgeSourceItem = Prisma.AIAgentKnowledgeSourceGetPayload<{include: {agent: {select: {id: true; name: true}}; _count: {select: {documents: true; chunks: true}}}}}>;
+type KnowledgeSourceItem = Prisma.AIAgentKnowledgeSourceGetPayload<{ include: { agent: { select: { id: true; name: true } }; _count: { select: { documents: true; chunks: true } } } }>;
 
 export default function KnowledgeClient({ workspaceId, canManage }: KnowledgeClientProps) {
   const [sources, setSources] = useState<KnowledgeSourceItem[]>([]);
