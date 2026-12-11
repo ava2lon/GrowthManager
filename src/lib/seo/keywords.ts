@@ -1,4 +1,5 @@
 import {db} from "@/lib/db";
+import {SEOKeywordIntent} from "@prisma/client";
 import {normalizeKeyword} from "./validation";
 
 export interface KeywordMetrics {
@@ -113,7 +114,7 @@ export class KeywordTracker {
         groupId: input.groupId,
         keyword: input.keyword,
         normalizedKeyword: normalized,
-        intent: input.intent as any,
+        intent: input.intent as SEOKeywordIntent,
         language: input.language || "en",
         country: input.country || "US",
         searchVolume: input.searchVolume,
@@ -349,7 +350,7 @@ export class KeywordTracker {
             groupId: kw.groupId,
             keyword: kw.keyword,
             normalizedKeyword: normalized,
-            intent: kw.intent as any,
+            intent: kw.intent as SEOKeywordIntent,
             language: kw.language || "en",
             country: kw.country || "US",
             searchVolume: kw.searchVolume,
