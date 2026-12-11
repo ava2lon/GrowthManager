@@ -14,21 +14,6 @@ import {
 } from "@prisma/client";
 
 
-interface BillingWebhookEventData {
-  reference?: string; amount?: number; currency?: string;
-  customer?: string | {customer_code?: string; id?: string};
-  plan?: {plan_code?: string; plan_id?: string}; paid_at?: string; metadata?: Prisma.InputJsonValue;
-  subscription_code?: string; start?: number; next_payment_date?: number;
-  flw_ref?: string; payment_plan?: string | number; created_at?: string; meta?: Prisma.InputJsonValue;
-  subscription_id?: string; current_period_start?: number; current_period_end?: number;
-  payment_intent?: string; id?: string; amount_paid?: number; subscription?: string; amount_due?: number;
-  last_payment_error?: {message?: string; code?: string} | null;
-  trial_start?: number; trial_end?: number; status?: string; cancel_at_period_end?: boolean;
-  quantity?: number; canceled_at?: number; ended_at?: number; subtotal?: number; total?: number;
-  period_start?: number; period_end?: number; due_date?: number; charge?: string;
-  email?: string; name?: string; phone?: string;
-}
-
 function asRecord(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
@@ -94,7 +79,8 @@ export async function processPaystackWebhook(
   // Find workspace if not provided
   let wsId = workspaceId;
   if (!wsId) {
-    const payloadData = asRecord(asRecord(payload).data);\n    const customerCode = asString(asRecord(payloadData.customer).customer_code);
+    const payloadData = asRecord(asRecord(payload).data);
+    const customerCode = asString(asRecord(payloadData.customer).customer_code);
     if (customerCode) {
       wsId = await findWorkspaceByProviderCustomerId("PAYSTACK", customerCode) ?? null;
     }
@@ -185,7 +171,8 @@ export async function processFlutterwaveWebhook(
   
   let wsId = workspaceId;
   if (!wsId) {
-    const payloadData = asRecord(asRecord(payload).data);\n    const customerId = asString(asRecord(payloadData.customer).id) || asString(payloadData.customer_id);
+    const payloadData = asRecord(asRecord(payload).data);
+    const customerId = asString(asRecord(payloadData.customer).id) || asString(payloadData.customer_id);
     if (customerId) {
       wsId = await findWorkspaceByProviderCustomerId("FLUTTERWAVE", customerId.toString()) ?? null;
     }
