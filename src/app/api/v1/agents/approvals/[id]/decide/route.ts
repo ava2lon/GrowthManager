@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { apiErrorResponse, createRequestId, internalApiErrorResponse } from "@/lib/api-response";
 import { requireWorkspaceContext } from "@/lib/workspace";
@@ -6,8 +7,6 @@ import { hasMinimumWorkspaceRole } from "@/lib/workspace-access";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
-import { jsonObjectSchema } from "@/lib/ai-agents/validation";
-import { ApprovalService } from "@/lib/ai-agents/approvals";
 import { executeAgent, ExecutionContext } from "@/lib/ai-agents/execution/engine";
 import { initializeTools } from "@/lib/ai-agents/tools/index";
 
@@ -27,7 +26,9 @@ async function getAgentWorkspaceContext() {
   return context;
 }
 
-async function checkApprovalAccess(approval: any, userId: string, userRoles: string[], bearer: boolean): Promise<boolean> {
+type ApprovalWithRelations = Prisma.AIAgentApprovalGetPayload<{include: {execution: true; step: true; agent: true}}>;
+
+async function checkApprovalAccess(approval: ApprovalWithRelations, userId: string, userRoles: string[], bearer: boolean): Promise<boolean> {
   if (bearer) return true; // API keys with proper scope can decide
   
   if (approval.assignedTo.includes(userId)) return true;
@@ -102,7 +103,7 @@ export async function POST(
 
     // Verify payload hasn't changed
     const { ApprovalService: ApprovalServiceClass } = await import("@/lib/ai-agents/approvals");
-    const payloadValid = await ApprovalServiceClass.validateApprovalPayload(id, approval.actionPayload as Record<string, any>);
+    const payloadValid = await ApprovalServiceClass.validateApprovalPayload(id, approval.actionPayload as Parameters<typeof ApprovalServiceClass.validateApprovalPayload>[1]);
     if (!payloadValid) {
       return apiErrorResponse("CONFLICT", "Action payload has been modified since approval was requested.", 409, requestId);
     }
@@ -136,8 +137,8 @@ export async function POST(
           agentVersion: agent.version,
           modelProvider: agent.modelProvider,
           modelName: agent.modelName,
-          modelSettings: (agent.modelSettings ?? {}) as Record<string, any>,
-          input: (execution.input ?? {}) as Record<string, any>,
+          modelSettings: (agent.modelSettings ?? {}) as ExecutionContext["modelSettings"],
+          input: (execution.input ?? {}) as ExecutionContext["input"],
           maxSteps: agent.maxSteps,
           maxDurationSeconds: agent.maxDurationSeconds,
           maxTokensPerExecution: agent.maxTokensPerExecution,
