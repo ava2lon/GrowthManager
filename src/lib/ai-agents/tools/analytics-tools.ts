@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolRegistry } from "../tools";
+import type { Prisma } from "@prisma/client";
 import { AnalyticsEventType } from "@prisma/client";
 
 const getWorkspaceAnalyticsInputSchema = {
@@ -15,6 +16,10 @@ const getWorkspaceAnalyticsInputSchema = {
   required: [],
   additionalProperties: false,
 };
+
+type WorkspaceAnalyticsInput = {startDate?: string; endDate?: string; metrics?: string[]; groupBy?: "day" | "week" | "month" | "channel" | "campaign"; filters?: Prisma.AnalyticsEventWhereInput};
+type GenerateReportInput = {reportType: string; name: string; description?: string; startDate?: string; endDate?: string; format?: string; scheduledCron?: string; config?: Record<string, unknown>};
+type AnalyzeAttributionInput = {conversionId?: string; lookbackDays?: number; model?: "first_touch" | "last_touch" | "linear" | "time_decay" | "position_based"};
 
 export class GetWorkspaceAnalyticsTool extends BaseTool {
   readonly definition = {
@@ -313,7 +318,7 @@ export class GenerateReportTool extends BaseTool {
         name,
         description: description ?? null,
         reportType,
-        config: { ...(config as any), startDate, endDate, format },
+        config: { ...(config ?? {}), startDate, endDate, format },
         isScheduled: !!scheduledCron,
         nextRunAt: scheduledCron ? new Date() : null,
         createdById: context.userId,
@@ -392,7 +397,7 @@ export class AnalyzeAttributionTool extends BaseTool {
   protected async run(input: any, context: ToolExecutionContext): Promise<any> {
     const { conversionId, lookbackDays = 30, model = "linear" } = input;
 
-    const where: Record<string, any> = { workspaceId: context.workspaceId };
+    const where: Prisma.AnalyticsEventWhereInput = { workspaceId: context.workspaceId };
 
     if (conversionId) {
       where.id = conversionId;
@@ -475,7 +480,7 @@ export class AnalyzeAttributionTool extends BaseTool {
   }
 }
 
-export function registerAnalyticsTools(registry: any) {
+export function registerAnalyticsTools(registry: ToolRegistry) {
   registry.register(new GetWorkspaceAnalyticsTool());
   registry.register(new GenerateReportTool());
   registry.register(new AnalyzeAttributionTool());
