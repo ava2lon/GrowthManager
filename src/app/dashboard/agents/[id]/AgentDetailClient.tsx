@@ -244,7 +244,7 @@ function OverviewTab({ agent }: { agent: AgentDetail }) {
   );
 }
 
-function ExecutionsTab({ agent }: { agent: any }) {
+function ExecutionsTab({ agent }: { agent: AgentDetail }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
