@@ -1,6 +1,10 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext } from "../tools";
+import type { Prisma } from "@prisma/client";
+
+type DiscoverN8nWorkflowsInput = {integrationId?: string; tags?: string[]; activeOnly?: boolean};
+type TriggerN8nWorkflowInput = {integrationId: string; workflowId: string; inputData?: Prisma.InputJsonValue; options?: Prisma.InputJsonValue; waitForCompletion?: boolean; timeoutSeconds?: number};
 
 const discoverWorkflowsInputSchema = {
   type: "object" as const,
@@ -64,10 +68,10 @@ export class DiscoverN8nWorkflowsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { integrationId, tags, activeOnly = true } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { integrationId, tags, activeOnly = true } = input as DiscoverN8nWorkflowsInput;
 
-    const where: any = { workspaceId: context.workspaceId, provider: "n8n" };
+    const where: Prisma.IntegrationWhereInput = { workspaceId: context.workspaceId, provider: "n8n" };
     if (integrationId) where.id = integrationId;
 
     const integration = await db.integration.findFirst({
@@ -86,7 +90,7 @@ export class DiscoverN8nWorkflowsTool extends BaseTool {
 
     let workflows = integration.n8nWorkflows;
     if (tags && tags.length > 0) {
-      workflows = workflows.filter((w) => tags.some((t: string) => w.tags.includes(t)));
+      workflows = workflows.filter((w) => tags.some((tag) => w.tags.includes(tag)));
     }
 
     return {
@@ -157,8 +161,8 @@ export class TriggerN8nWorkflowTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { integrationId, workflowId, inputData = {}, options = {}, waitForCompletion = false, timeoutSeconds = 300 } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { integrationId, workflowId, inputData = {}, options = {}, waitForCompletion = false, timeoutSeconds = 300 } = input as TriggerN8nWorkflowInput;
 
     const integration = await db.integration.findFirst({
       where: { id: integrationId, workspaceId: context.workspaceId, provider: "n8n" },
@@ -293,7 +297,7 @@ export class GetN8nExecutionStatusTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
     const { integrationId, executionId } = input;
 
     const execution = await db.n8nExecutionSnapshot.findFirst({
