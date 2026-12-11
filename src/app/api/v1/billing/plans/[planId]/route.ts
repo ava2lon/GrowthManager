@@ -114,16 +114,11 @@ export async function PUT(
       return apiErrorResponse("FORBIDDEN", "Cannot modify global plans.", 403, requestId);
     }
 
-    const updateData: Prisma.BillingPlanUpdateInput = {};
-    for (const [key, value] of Object.entries(parsed.data)) {
-      if (value !== undefined) {
-        if (key === "features" || key === "metadata") {
-          (updateData as any)[key] = value as Prisma.InputJsonValue;
-        } else {
-          (updateData as any)[key] = value;
-        }
-      }
-    }
+    const updateData: Prisma.BillingPlanUpdateInput = {
+      ...parsed.data,
+      features: parsed.data.features as Prisma.InputJsonValue | undefined,
+      metadata: parsed.data.metadata as Prisma.InputJsonValue | undefined,
+    };
 
     const updated = await db.billingPlan.update({
       where: {id: planId},
