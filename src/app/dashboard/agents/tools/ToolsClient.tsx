@@ -83,7 +83,7 @@ export default function ToolsClient({ workspaceId, canManage }: ToolsClientProps
     return true;
   });
 
-  const categories = [...new Set(allTools.map((tool: AgentTool) => t.category))].sort();
+  const categories = [...new Set(allTools.map((tool) => tool.category))].sort();
 
   return (
     <div className="max-w-7xl mx-auto">
