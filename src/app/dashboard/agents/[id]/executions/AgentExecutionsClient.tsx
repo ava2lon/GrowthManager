@@ -14,7 +14,7 @@ interface AgentExecutionsClientProps {
 
 export default function AgentExecutionsClient({ agent, canManage, workspaceId }: AgentExecutionsClientProps) {
   const router = useRouter();
-  type AgentExecution = Prisma.AIAgentExecutionGetPayload<{include: {steps: true; _count: {select: {toolExecutions: true; approvals: true}}}}}>;
+  type AgentExecution = Prisma.AIAgentExecutionGetPayload<{ include: { steps: true; _count: { select: { toolExecutions: true; approvals: true } } } }>;
   const [executions, setExecutions] = useState<AgentExecution[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
