@@ -1,6 +1,12 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolRegistry } from "../tools";
+import type { Prisma } from "@prisma/client";
+
+type GetSEOAuditsInput = {projectId?: string; propertyId?: string; status?: Prisma.SEOAuditWhereInput["status"]; limit?: number; offset?: number};
+type AnalyzeTechnicalSEOInput = {propertyId: string; auditType?: string; url?: string; config?: Prisma.InputJsonObject};
+type GenerateSEORecommendationsInput = {propertyId: string; auditId?: string; focusAreas?: string[]; priority?: string; limit?: number};
+type SEOIssue = {type: string; severity: "CRITICAL" | "WARNING" | "INFO"; category: string; title: string; description: string; url: string; selector: string; recommendation: string};
 
 const getSEOAuditsInputSchema = {
   type: "object" as const,
@@ -63,10 +69,10 @@ export class GetSEOAuditsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { projectId, propertyId, status, limit = 20, offset = 0 } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { projectId, propertyId, status, limit = 20, offset = 0 } = input as GetSEOAuditsInput;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.SEOAuditWhereInput = { workspaceId: context.workspaceId };
     
     if (projectId) where.projectId = projectId;
     if (propertyId) where.propertyId = propertyId;
@@ -166,8 +172,8 @@ export class AnalyzeTechnicalSEOTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { propertyId, auditType = "full", url, config } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { propertyId, auditType = "full", url, config = {} } = input as AnalyzeTechnicalSEOInput;
     
     const property = await db.sEOProperty.findFirst({
       where: { id: propertyId, workspaceId: context.workspaceId },
@@ -183,7 +189,7 @@ export class AnalyzeTechnicalSEOTool extends BaseTool {
         projectId: property.projectId,
         propertyId,
         name: `${auditType} audit - ${new Date().toISOString().split("T")[0]}`,
-        type: auditType.toUpperCase(),
+        type: auditType.toUpperCase() as Prisma.SEOAuditCreateInput["type"],
         status: "RUNNING",
         config: { ...config, url },
         startedAt: new Date(),
@@ -303,8 +309,8 @@ export class GenerateSEORecommendationsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { propertyId, auditId, focusAreas, priority = "high", limit = 10 } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { propertyId, auditId, focusAreas, priority = "high", limit = 10 } = input as GenerateSEORecommendationsInput;
     
     const property = await db.sEOProperty.findFirst({
       where: { id: propertyId, workspaceId: context.workspaceId },
@@ -314,7 +320,7 @@ export class GenerateSEORecommendationsTool extends BaseTool {
       throw new Error(`SEO property not found: ${propertyId}`);
     }
 
-    let issues: any[] = [];
+    const issues: SEOIssue[] = [];
     
     if (auditId) {
       const audit = await db.sEOAudit.findFirst({
@@ -365,7 +371,7 @@ export class GenerateSEORecommendationsTool extends BaseTool {
   }
 }
 
-export function registerSEOTools(registry: any) {
+export function registerSEOTools(registry: ToolRegistry) {
   registry.register(new GetSEOAuditsTool());
   registry.register(new AnalyzeTechnicalSEOTool());
   registry.register(new GenerateSEORecommendationsTool());
