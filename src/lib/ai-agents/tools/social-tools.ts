@@ -1,4 +1,5 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
@@ -162,7 +163,7 @@ export class GetPublishingAnalyticsTool extends BaseTool<InferJsonSchema<typeof 
   protected async run(input: InferJsonSchema<typeof getPublishingAnalyticsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { provider, accountId, postId, startDate, endDate, metrics } = input;
     
-    const where: any = { workspaceId: context.workspaceId, status: "PUBLISHED" };
+    const where: Prisma.SocialPostWhereInput = { workspaceId: context.workspaceId, status: "PUBLISHED" };
     
     if (provider) where.provider = provider;
     if (accountId) where.accountId = accountId;
