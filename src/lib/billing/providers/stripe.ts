@@ -180,7 +180,7 @@ export class StripeProvider {
       last4: pm.card?.last4,
       expMonth: pm.card?.exp_month ?? undefined,
       expYear: pm.card?.exp_year ?? undefined,
-      metadata: pm.metadata,
+      metadata: pm.metadata ?? undefined,
     };
   }
 
