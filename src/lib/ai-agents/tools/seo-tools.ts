@@ -301,7 +301,7 @@ export class GenerateSEORecommendationsTool extends BaseTool<InferJsonSchema<typ
     }
 
     type RecommendationIssue = { severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "WARNING"; category: string; title: string; description: string; url: string; selector: string | null; recommendation: string; type: string };
-    const issues: RecommendationIssue[] = [];
+    let issues: RecommendationIssue[] = [];
     
     if (auditId) {
       const audit = await db.sEOAudit.findFirst({
