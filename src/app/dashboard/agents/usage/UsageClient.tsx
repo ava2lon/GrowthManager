@@ -158,7 +158,7 @@ export default function UsageClient({ workspaceId, canManage }: UsageClientProps
                     )}
                   </td>
                   <td className="px-5 py-4">
-                    <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-indigo-50 text-indigo-700">{usage.periodType}</span>
+                    <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-indigo-50 text-indigo-700">{new Date(usage.periodStart).toLocaleDateString()} – {new Date(usage.periodEnd).toLocaleDateString()}</span>
                   </td>
                   <td className="px-5 py-4 text-sm text-slate-500">{usage.executionCount}</td>
                   <td className="px-5 py-4">
