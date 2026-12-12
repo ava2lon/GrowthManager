@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import "server-only";
 import {db} from "@/lib/db";
 import {requireWorkspaceRole} from "@/lib/workspace";
