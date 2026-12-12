@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { apiErrorResponse, createRequestId, internalApiErrorResponse } from "@/lib/api-response";
 import { requireWorkspaceContext } from "@/lib/workspace";
@@ -58,7 +59,7 @@ export async function GET(request: Request) {
 
     const { agentId, periodType, periodStart, periodEnd, page, limit, sortBy, sortOrder } = query.data;
 
-    const where: any = { workspaceId };
+    const where: Prisma.AIAgentUsageWhereInput = { workspaceId };
     if (agentId) where.agentId = agentId;
     if (periodType) where.periodType = periodType;
     if (periodStart || periodEnd) {
@@ -87,6 +88,7 @@ export async function GET(request: Request) {
       where: { workspaceId, agentId: agentId || undefined },
       orderBy: { periodStart: "desc" },
       take: 10,
+      include: { agent: { select: { id: true, name: true } } },
     });
 
     // Calculate workspace totals
