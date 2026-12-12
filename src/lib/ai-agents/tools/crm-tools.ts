@@ -1,7 +1,16 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolRegistry } from "../tools";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
+
+type SearchContactsInput = {query?: string; limit?: number; offset?: number; tags?: string[]};
+type CreateContactInput = {type?: Prisma.ContactCreateInput["type"]; firstName: string; lastName?: string; email: string; phone?: string; company?: string; title?: string};
+type UpdateContactInput = {contactId: string; firstName?: string; lastName?: string; email?: string; phone?: string; company?: string; title?: string};
+type GetLeadsInput = {status?: Prisma.LeadCreateInput["status"]; sourceId?: string; assignedTo?: string; limit?: number; offset?: number};
+type UpdateLeadStatusInput = {leadId: string; status: NonNullable<Prisma.LeadCreateInput["status"]>; notes?: string};
+type CreateTaskInput = {title: string; description?: string; priority?: Prisma.CRMTaskCreateInput["priority"]; dueDate?: string; contactId?: string; leadId?: string; dealId?: string; assignedTo?: string};
+type RecordActivityInput = {type: Prisma.LeadActivityCreateInput["type"]; title: string; description?: string; leadId: string};
 
 const searchContactsInputSchema = {
   type: "object" as const,
@@ -10,7 +19,6 @@ const searchContactsInputSchema = {
     limit: { type: "number", minimum: 1, maximum: 100, default: 20 },
     offset: { type: "number", minimum: 0, default: 0 },
     tags: { type: "array", items: { type: "string" } },
-    status: { type: "string", enum: ["NEW", "CONTACTED", "QUALIFIED", "UNQUALIFIED", "CONVERTED", "LOST"] },
   },
   required: [],
   additionalProperties: false,
@@ -30,10 +38,8 @@ const searchContactsOutputSchema = {
           lastName: { type: "string" },
           email: { type: "string" },
           phone: { type: "string" },
-          company: { type: "string" },
-          title: { type: "string" },
-          status: { type: "string" },
-          tags: { type: "array", items: { type: "string" } },
+          companyName: { type: "string" },
+          jobTitle: { type: "string" },
           createdAt: { type: "string" },
           updatedAt: { type: "string" },
         },
@@ -66,26 +72,23 @@ export class SearchContactsTool extends BaseTool {
   };
 
   protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { query, limit = 20, offset = 0, tags, status } = input;
+    const { query, limit = 20, offset = 0, tags } = input as SearchContactsInput;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.ContactWhereInput = { workspaceId: context.workspaceId, isDeleted: false };
     
     if (query) {
       where.OR = [
         { firstName: { contains: query, mode: "insensitive" } },
         { lastName: { contains: query, mode: "insensitive" } },
         { email: { contains: query, mode: "insensitive" } },
-        { company: { contains: query, mode: "insensitive" } },
+        { companyName: { contains: query, mode: "insensitive" } },
       ];
     }
     
     if (tags && tags.length > 0) {
-      where.tags = { hasSome: tags };
+      where.tags = { some: { tag: { name: { in: tags } } } };
     }
     
-    if (status) {
-      where.status = status;
-    }
 
     const [contacts, total] = await Promise.all([
       db.contact.findMany({
@@ -128,9 +131,6 @@ const createContactInputSchema = {
     phone: { type: "string" },
     company: { type: "string" },
     title: { type: "string" },
-    status: { type: "string", enum: ["NEW", "CONTACTED", "QUALIFIED", "UNQUALIFIED", "CONVERTED", "LOST"], default: "NEW" },
-    tags: { type: "array", items: { type: "string" } },
-    customFields: { type: "object" },
   },
   required: ["firstName", "email"],
   additionalProperties: false,
@@ -147,7 +147,6 @@ const createContactOutputSchema = {
     phone: { type: "string" },
     company: { type: "string" },
     title: { type: "string" },
-    status: { type: "string" },
     tags: { type: "array", items: { type: "string" } },
     createdAt: { type: "string" },
   },
@@ -174,27 +173,27 @@ export class CreateContactTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const idempotencyKey = this.generateIdempotencyKey(context, input);
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const {type = "PERSON", firstName, lastName, email, phone, company, title} = input as CreateContactInput;
     
     const existing = await db.contact.findFirst({
-      where: { workspaceId: context.workspaceId, email: input.email },
+      where: { workspaceId: context.workspaceId, email, isDeleted: false },
     });
     
     if (existing) {
-      throw new Error(`Contact with email ${input.email} already exists`);
+      throw new Error(`Contact with email ${email} already exists`);
     }
 
     const contact = await db.contact.create({
       data: {
         workspaceId: context.workspaceId,
-        type: input.type || "PERSON",
-        firstName: input.firstName,
-        lastName: input.lastName || "",
-        email: input.email,
-        phone: input.phone,
-        companyName: input.companyName,
-        jobTitle: input.title,
+        type,
+        firstName,
+        lastName: lastName || "",
+        email,
+        phone,
+        companyName: company,
+        jobTitle: title,
         createdById: context.userId,
       },
     });
@@ -253,8 +252,8 @@ export class UpdateContactTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { contactId, ...updates } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { contactId, firstName, lastName, email, phone, company, title } = input as UpdateContactInput;
     
     const contact = await db.contact.findFirst({
       where: { id: contactId, workspaceId: context.workspaceId },
@@ -264,20 +263,25 @@ export class UpdateContactTool extends BaseTool {
       throw new Error(`Contact not found: ${contactId}`);
     }
 
-    if (updates.email && updates.email !== contact.email) {
+    if (email && email !== contact.email) {
       const existing = await db.contact.findFirst({
-        where: { workspaceId: context.workspaceId, email: updates.email, NOT: { id: contactId } },
+        where: { workspaceId: context.workspaceId, email, NOT: { id: contactId } },
       });
       if (existing) {
-        throw new Error(`Contact with email ${updates.email} already exists`);
+        throw new Error(`Contact with email ${email} already exists`);
       }
     }
 
     const updated = await db.contact.update({
       where: { id: contactId },
       data: {
-        ...updates,
-        updatedBy: context.userId,
+        firstName,
+        lastName,
+        email,
+        phone,
+        companyName: company,
+        jobTitle: title,
+        updatedById: context.userId,
       },
     });
 
@@ -363,14 +367,14 @@ export class GetLeadsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { status, sourceId, assignedTo, limit = 20, offset = 0 } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { status, sourceId, assignedTo, limit = 20, offset = 0 } = input as GetLeadsInput;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.LeadWhereInput = { workspaceId: context.workspaceId, isDeleted: false };
     
     if (status) where.status = status;
     if (sourceId) where.sourceId = sourceId;
-    if (assignedTo) where.assignedTo = assignedTo;
+    if (assignedTo) where.assignedToId = assignedTo;
 
     const [leads, total] = await Promise.all([
       db.lead.findMany({
@@ -434,8 +438,8 @@ export class UpdateLeadStatusTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { leadId, status, notes } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { leadId, status, notes } = input as UpdateLeadStatusInput;
     
     const lead = await db.lead.findFirst({
       where: { id: leadId, workspaceId: context.workspaceId },
@@ -530,8 +534,8 @@ export class CreateTaskTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { title, description, priority = "MEDIUM", dueDate, contactId, leadId, dealId, assignedTo } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { title, description, priority = "MEDIUM", dueDate, contactId, leadId, dealId, assignedTo } = input as CreateTaskInput;
     
     const task = await db.cRMTask.create({
       data: {
@@ -610,8 +614,8 @@ export class RecordActivityTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { type, title, description, leadId } = input;
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
+    const { type, title, description, leadId } = input as RecordActivityInput;
     
     const activity = await db.leadActivity.create({
       data: {
@@ -640,7 +644,7 @@ export class RecordActivityTool extends BaseTool {
   }
 }
 
-export function registerCRMTools(registry: any) {
+export function registerCRMTools(registry: ToolRegistry) {
   registry.register(new SearchContactsTool());
   registry.register(new CreateContactTool());
   registry.register(new UpdateContactTool());
