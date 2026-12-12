@@ -192,7 +192,7 @@ export async function PATCH(
       return updated;
     });
 
-    if ((report as any) === "NOT_FOUND") {
+    if (report === "NOT_FOUND") {
       return apiErrorResponse("NOT_FOUND", "SEO report not found.", 404, requestId);
     }
 
