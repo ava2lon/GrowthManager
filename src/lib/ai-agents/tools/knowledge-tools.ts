@@ -237,7 +237,7 @@ export class IngestDocumentTool extends BaseTool<InferJsonSchema<typeof ingestDo
         title,
         content,
         contentHash,
-        metadata: metadata || {},
+        metadata: toPrismaJsonObject(metadata ?? {}),
         mimeType,
         sizeBytes: Buffer.byteLength(content, "utf8"),
         chunkCount: chunks.length,
