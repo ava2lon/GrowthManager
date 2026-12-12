@@ -57,6 +57,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ -e prisma/migrations/20261212080000_reconcile_prisma_schema/migration.sql ]; then
+            echo "Recovery migration already exists; no file will be overwritten."
+            exit 0
+          fi
           npx prisma migrate diff \
             --from-migrations prisma/migrations \
             --to-schema-datamodel prisma/schema.prisma \
@@ -71,10 +75,6 @@ jobs:
             echo "::error::Unreviewed column-default removal detected."
             exit 1
           fi
-          if [ -e prisma/migrations/20261212080000_reconcile_prisma_schema/migration.sql ]; then
-            echo "Recovery migration already exists; no file will be overwritten."
-            exit 0
-          fi
           mkdir -p prisma/migrations/20261212080000_reconcile_prisma_schema
           cp /tmp/schema-recovery.sql prisma/migrations/20261212080000_reconcile_prisma_schema/migration.sql
           echo "Generated $(wc -l < /tmp/schema-recovery.sql) SQL lines."
@@ -84,8 +84,6 @@ jobs:
           echo "CREATE INDEX: $(grep -Ec '^CREATE( UNIQUE)? INDEX' /tmp/schema-recovery.sql || true)"
       - name: Commit migration to recovery branch
         shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
