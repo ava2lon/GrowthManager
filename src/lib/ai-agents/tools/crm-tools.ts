@@ -70,7 +70,7 @@ export class SearchContactsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: unknown, context: ToolExecutionContext): Promise<unknown> {
     const { query, limit = 20, offset = 0, tags } = input as SearchContactsInput;
     
     const where: Prisma.ContactWhereInput = { workspaceId: context.workspaceId, isDeleted: false };
