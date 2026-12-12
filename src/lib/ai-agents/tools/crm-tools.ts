@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 import { z } from "zod";
 
 const searchContactsInputSchema = {
@@ -14,7 +14,7 @@ const searchContactsInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
 const searchContactsOutputSchema = {
   type: "object" as const,
@@ -44,7 +44,7 @@ const searchContactsOutputSchema = {
   },
 };
 
-export class SearchContactsTool extends BaseTool {
+export class SearchContactsTool extends BaseTool<InferJsonSchema<typeof searchContactsInputSchema>> {
   readonly definition = {
     name: "crm.searchContacts",
     displayName: "Search CRM Contacts",
@@ -65,7 +65,7 @@ export class SearchContactsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof searchContactsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { query, limit = 20, offset = 0, tags, status } = input;
     
     const where: any = { workspaceId: context.workspaceId };
@@ -134,7 +134,7 @@ const createContactInputSchema = {
   },
   required: ["firstName", "email"],
   additionalProperties: false,
-};
+} as const;
 
 const createContactOutputSchema = {
   type: "object" as const,
@@ -153,7 +153,7 @@ const createContactOutputSchema = {
   },
 };
 
-export class CreateContactTool extends BaseTool {
+export class CreateContactTool extends BaseTool<InferJsonSchema<typeof createContactInputSchema>> {
   readonly definition = {
     name: "crm.createContact",
     displayName: "Create CRM Contact",
@@ -174,7 +174,7 @@ export class CreateContactTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof createContactInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const idempotencyKey = this.generateIdempotencyKey(context, input);
     
     const existing = await db.contact.findFirst({
@@ -230,9 +230,9 @@ const updateContactInputSchema = {
   },
   required: ["contactId"],
   additionalProperties: false,
-};
+} as const;
 
-export class UpdateContactTool extends BaseTool {
+export class UpdateContactTool extends BaseTool<InferJsonSchema<typeof updateContactInputSchema>> {
   readonly definition = {
     name: "crm.updateContact",
     displayName: "Update CRM Contact",
@@ -253,7 +253,7 @@ export class UpdateContactTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof updateContactInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { contactId, ...updates } = input;
     
     const contact = await db.contact.findFirst({
@@ -307,7 +307,7 @@ const getLeadsInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
 const getLeadsOutputSchema = {
   type: "object" as const,
@@ -342,7 +342,7 @@ const getLeadsOutputSchema = {
   },
 };
 
-export class GetLeadsTool extends BaseTool {
+export class GetLeadsTool extends BaseTool<InferJsonSchema<typeof getLeadsInputSchema>> {
   readonly definition = {
     name: "crm.getLeads",
     displayName: "Get CRM Leads",
@@ -363,7 +363,7 @@ export class GetLeadsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof getLeadsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { status, sourceId, assignedTo, limit = 20, offset = 0 } = input;
     
     const where: any = { workspaceId: context.workspaceId };
@@ -404,9 +404,9 @@ const updateLeadStatusInputSchema = {
   },
   required: ["leadId", "status"],
   additionalProperties: false,
-};
+} as const;
 
-export class UpdateLeadStatusTool extends BaseTool {
+export class UpdateLeadStatusTool extends BaseTool<InferJsonSchema<typeof updateLeadStatusInputSchema>> {
   readonly definition = {
     name: "crm.updateLeadStatus",
     displayName: "Update Lead Status",
@@ -434,7 +434,7 @@ export class UpdateLeadStatusTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof updateLeadStatusInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { leadId, status, notes } = input;
     
     const lead = await db.lead.findFirst({
@@ -496,9 +496,9 @@ const createTaskInputSchema = {
   },
   required: ["title"],
   additionalProperties: false,
-};
+} as const;
 
-export class CreateTaskTool extends BaseTool {
+export class CreateTaskTool extends BaseTool<InferJsonSchema<typeof createTaskInputSchema>> {
   readonly definition = {
     name: "crm.createTask",
     displayName: "Create CRM Task",
@@ -530,7 +530,7 @@ export class CreateTaskTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof createTaskInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { title, description, priority = "MEDIUM", dueDate, contactId, leadId, dealId, assignedTo } = input;
     
     const task = await db.cRMTask.create({
@@ -578,9 +578,9 @@ const recordActivityInputSchema = {
   },
   required: ["type", "subject", "body"],
   additionalProperties: false,
-};
+} as const;
 
-export class RecordActivityTool extends BaseTool {
+export class RecordActivityTool extends BaseTool<InferJsonSchema<typeof recordActivityInputSchema>> {
   readonly definition = {
     name: "crm.recordActivity",
     displayName: "Record CRM Activity",
@@ -610,7 +610,7 @@ export class RecordActivityTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof recordActivityInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { type, title, description, leadId } = input;
     
     const activity = await db.leadActivity.create({
