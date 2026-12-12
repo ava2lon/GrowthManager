@@ -187,7 +187,7 @@ export async function PATCH(
       });
 
       if (!existing) {
-        throw new Error("NOT_FOUND");
+        return "NOT_FOUND";
       }
 
       // Verify group belongs to project if provided
@@ -234,13 +234,6 @@ export async function PATCH(
 
       return updated;
     });
-
-    if (keyword === "NOT_FOUND") {
-      return apiErrorResponse("NOT_FOUND", "Keyword not found.", 404, requestId);
-    }
-    if (keyword === "GROUP_NOT_FOUND") {
-      return apiErrorResponse("NOT_FOUND", "Keyword group not found.", 404, requestId);
-    }
 
     return NextResponse.json(
       {data: {...keyword, createdAt: keyword.createdAt.toISOString(), updatedAt: keyword.updatedAt.toISOString()}, request_id: requestId},
@@ -310,7 +303,7 @@ export async function DELETE(
       });
 
       if (!existing) {
-        throw new Error("NOT_FOUND");
+        return "NOT_FOUND";
       }
 
       await tx.sEOKeyword.delete({where: {id: keywordId}});
@@ -341,6 +334,7 @@ export async function DELETE(
       {headers: {"Cache-Control": "no-store", "X-Request-Id": requestId}}
     );
   } catch (e) {
+    if (e instanceof Error && e.message === "NOT_FOUND") return apiErrorResponse("NOT_FOUND", "Keyword not found.", 404, requestId);
     if (idempotencyRecordId && idempotencyWorkspaceId) {
       try {
         await releaseApiIdempotencyClaim({recordId: idempotencyRecordId, workspaceId: idempotencyWorkspaceId, leaseToken: idempotencyLeaseToken!});
