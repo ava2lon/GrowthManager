@@ -2,6 +2,19 @@ import "server-only";
 import { db } from "@/lib/db";
 import { z } from "zod";
 
+export type InferJsonSchema<S> =
+  S extends { enum: readonly (infer E)[] } ? E :
+  S extends { type: "string" } ? string :
+  S extends { type: "number" | "integer" } ? number :
+  S extends { type: "boolean" } ? boolean :
+  S extends { type: "array"; items: infer I } ? InferJsonSchema<I>[] :
+  S extends { type: "object"; properties: infer P; required: readonly (infer R)[] }
+    ? { [K in keyof P as K extends R ? K : never]: InferJsonSchema<P[K]> } &
+      { [K in keyof P as K extends R ? never : K]?: InferJsonSchema<P[K]> } :
+  S extends { type: "object"; properties: infer P }
+    ? { [K in keyof P]?: InferJsonSchema<P[K]> } :
+  S extends { type: "object" } ? Record<string, unknown> : unknown;
+
 export interface ToolSchema {
   type: "object";
   properties: Record<string, unknown>;
