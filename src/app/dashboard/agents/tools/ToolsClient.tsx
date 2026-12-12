@@ -38,6 +38,9 @@ const toolListItemSchema = z.object({
   displayName: z.string(),
   description: z.string(),
   category: z.string(),
+  requiresApproval: z.boolean(),
+  sensitiveAction: z.boolean(),
+  idempotent: z.boolean(),
 });
 
 const toolResponseSchema = z.object({
