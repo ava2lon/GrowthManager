@@ -281,7 +281,29 @@ export class UpdateContactTool extends BaseTool<InferJsonSchema<typeof updateCon
         ...(updates.company !== undefined ? { companyName: updates.company } : {}),
         ...(updates.title !== undefined ? { jobTitle: updates.title } : {}),
         ...(updates.status !== undefined ? { status: updates.status } : {}),
-        ...(updates.tags !== undefined ? { tags: { deleteMany: {}, create: updates.tags.map((name) => ({ tag: { connectOrCreate: { where: { workspaceId_name: { workspaceId: context.workspaceId, name } }, create: { workspaceId: context.workspaceId, name } } } })) } : {}),
+        ...(updates.tags !== undefined
+          ? {
+              tags: {
+                deleteMany: {},
+                create: updates.tags.map((name) => ({
+                  tag: {
+                    connectOrCreate: {
+                      where: {
+                        workspaceId_name: {
+                          workspaceId: context.workspaceId,
+                          name,
+                        },
+                      },
+                      create: {
+                        workspaceId: context.workspaceId,
+                        name,
+                      },
+                    },
+                  },
+                })),
+              },
+            }
+          : {}),
         ...(updates.customFields !== undefined ? { customFields: updates.customFields } : {}),
         updatedBy: { connect: { id: context.userId } },
       },
