@@ -48,7 +48,7 @@ export function toPrismaJsonObject(value: Record<string, unknown>): Prisma.Input
   if (normalized === null || Array.isArray(normalized) || typeof normalized !== "object") {
     throw new TypeError("Expected a JSON object");
   }
-  return normalized;
+  return normalized as Prisma.InputJsonObject;
 }
 
 export interface ToolSchema {
