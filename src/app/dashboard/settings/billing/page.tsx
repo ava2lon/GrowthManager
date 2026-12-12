@@ -336,11 +336,11 @@ export default async function BillingSettingsPage() {
                 </div>
                 <input
                   type="checkbox"
-                  defaultChecked={(config as any)?.[`${provider.id}Enabled`] || false}
+                  defaultChecked={enabledProviders[provider.id] || false}
                   className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                 />
               </div>
-              {(config as any)?.[`${provider.id}Enabled`] && (
+              {enabledProviders[provider.id] && (
                 <button className="mt-4 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition">
                   Configure Credentials
                 </button>
