@@ -2,6 +2,7 @@ import {NextResponse} from "next/server";
 import {authenticateApiKey} from "@/lib/api-key-auth";
 import {apiErrorResponse, createRequestId, internalApiErrorResponse} from "@/lib/api-response";
 import {z} from "zod";
+import type { PaymentProvider } from "@/lib/billing/providers/types";
 import {
   saveProviderCredentials,
   getProviderCredentials,
@@ -40,9 +41,8 @@ export async function PUT(
     if (!auth.context) return auth.response;
 
     const {provider} = await params;
-    const providerUpper = provider.toUpperCase();
-
-    if (!["PAYSTACK", "FLUTTERWAVE", "STRIPE"].includes(providerUpper)) {
+    const providerResult = z.enum(["PAYSTACK", "FLUTTERWAVE", "STRIPE"]).safeParse(provider.toUpperCase());
+    if (!providerResult.success) {
       return apiErrorResponse("NOT_FOUND", "Unknown provider.", 404, requestId);
     }
 
@@ -63,7 +63,7 @@ export async function PUT(
 
     if (!parsed?.success) return apiErrorResponse("VALIDATION_ERROR", "Invalid credentials format.", 400, requestId);
 
-    await saveProviderCredentials(auth.context.workspaceId, providerUpper as any, parsed.data);
+    await saveProviderCredentials(auth.context.workspaceId, providerResult.data as PaymentProvider, parsed.data);
 
     return NextResponse.json(
       {success: true, request_id: requestId},
@@ -84,13 +84,13 @@ export async function GET(
     if (!auth.context) return auth.response;
 
     const {provider} = await params;
-    const providerUpper = provider.toUpperCase();
+    const providerResult = z.enum(["PAYSTACK", "FLUTTERWAVE", "STRIPE"]).safeParse(provider.toUpperCase());
 
     if (!["PAYSTACK", "FLUTTERWAVE", "STRIPE"].includes(providerUpper)) {
       return apiErrorResponse("NOT_FOUND", "Unknown provider.", 404, requestId);
     }
 
-    const credentials = await getProviderCredentials(auth.context.workspaceId, providerUpper as any);
+    const credentials = await getProviderCredentials(auth.context.workspaceId, providerResult.data as PaymentProvider);
 
     if (!credentials) {
       return apiErrorResponse("NOT_FOUND", "Provider credentials not configured.", 404, requestId);
