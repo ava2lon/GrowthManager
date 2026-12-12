@@ -1,4 +1,5 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
@@ -72,7 +73,7 @@ export class GetSubscriptionInfoTool extends BaseTool<InferJsonSchema<typeof get
   protected async run(input: InferJsonSchema<typeof getSubscriptionInfoInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { subscriptionId } = input;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.WorkspaceSubscriptionWhereInput = { workspaceId: context.workspaceId };
     if (subscriptionId) where.id = subscriptionId;
 
     const subscription = await db.workspaceSubscription.findFirst({
@@ -226,7 +227,12 @@ export class GetUsageInformationTool extends BaseTool<InferJsonSchema<typeof get
       orderBy: { createdAt: "desc" },
     });
 
-    const limits = subscription?.billingPlan as any || { agents: 10, executions: 10000, tokens: 1000000, storage: 10737418240 };
+    const limits = {
+      agents: subscription?.billingPlan.maxAIGenerations ?? 10,
+      executions: subscription?.billingPlan.maxN8NExecutions ?? 10000,
+      tokens: 1000000,
+      storage: (subscription?.billingPlan.maxStorageGB ?? 10) * 1024 * 1024 * 1024,
+    };
 
     const [agents, executions, tokens, tokenBreakdown] = await Promise.all([
       metric === "all" || metric === "agents" ? db.aIAgent.count({ where: { workspaceId: context.workspaceId, status: "ACTIVE" } }) : 0,
