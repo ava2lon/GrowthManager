@@ -152,7 +152,7 @@ export async function PATCH(
       });
 
       if (!existing) {
-        throw new Error("NOT_FOUND");
+        return "NOT_FOUND";
       }
 
       const updated = await tx.searchConsoleConnection.update({
@@ -183,10 +183,6 @@ export async function PATCH(
 
       return updated;
     });
-
-    if (connection === "NOT_FOUND") {
-      return apiErrorResponse("NOT_FOUND", "Search Console connection not found.", 404, requestId);
-    }
 
     return NextResponse.json(
       {data: {...connection, createdAt: connection.createdAt.toISOString(), updatedAt: connection.updatedAt.toISOString()}, request_id: requestId},
@@ -253,7 +249,7 @@ export async function DELETE(
       });
 
       if (!existing) {
-        throw new Error("NOT_FOUND");
+        return "NOT_FOUND";
       }
 
       await tx.searchConsoleConnection.delete({where: {id: connectionId}});
@@ -374,6 +370,7 @@ export async function POST(
       {headers: {"Cache-Control": "no-store", "X-Request-Id": requestId}}
     );
   } catch (e) {
+    if (e instanceof Error && e.message === "NOT_FOUND") return apiErrorResponse("NOT_FOUND", "Search Console connection not found.", 404, requestId);
     if (idempotencyRecordId && idempotencyWorkspaceId) {
       try {
         await releaseApiIdempotencyClaim({recordId: idempotencyRecordId, workspaceId: idempotencyWorkspaceId, leaseToken: idempotencyLeaseToken!});
