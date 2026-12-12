@@ -373,7 +373,7 @@ export async function runScheduledAudit(
 ): Promise<void> {
   const property = await db.sEOProperty.findUnique({
     where: {id: propertyId},
-    select: {domain: true, preferredProtocol: true, crawlSettings: true},
+    select: {projectId: true, domain: true, preferredProtocol: true, crawlSettings: true},
   });
 
   if (!property) {
@@ -432,6 +432,7 @@ export async function runScheduledAudit(
   await db.sEOAudit.create({
     data: {
       propertyId,
+      projectId: property.projectId,
       workspaceId,
       crawlJobId,
       name: `Scheduled Audit - ${new Date().toISOString().split("T")[0]}`,
