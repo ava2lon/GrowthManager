@@ -146,7 +146,6 @@ export async function executeModerationAction(
       metadata: true,
       providerUserId: true,
       scopes: true,
-      status: true,
     },
   });
 
