@@ -175,8 +175,6 @@ export class CreateContactTool extends BaseTool<InferJsonSchema<typeof createCon
   };
 
   protected async run(input: InferJsonSchema<typeof createContactInputSchema>, context: ToolExecutionContext): Promise<unknown> {
-    const idempotencyKey = this.generateIdempotencyKey(context, input);
-    
     const existing = await db.contact.findFirst({
       where: { workspaceId: context.workspaceId, email: input.email },
     });
@@ -193,7 +191,7 @@ export class CreateContactTool extends BaseTool<InferJsonSchema<typeof createCon
         lastName: input.lastName || "",
         email: input.email,
         phone: input.phone,
-        companyName: input.companyName,
+        companyName: input.company,
         jobTitle: input.title,
         createdById: context.userId,
       },
@@ -276,8 +274,16 @@ export class UpdateContactTool extends BaseTool<InferJsonSchema<typeof updateCon
     const updated = await db.contact.update({
       where: { id: contactId },
       data: {
-        ...updates,
-        updatedBy: context.userId,
+        ...(updates.firstName !== undefined ? { firstName: updates.firstName } : {}),
+        ...(updates.lastName !== undefined ? { lastName: updates.lastName } : {}),
+        ...(updates.email !== undefined ? { email: updates.email } : {}),
+        ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+        ...(updates.company !== undefined ? { companyName: updates.company } : {}),
+        ...(updates.title !== undefined ? { jobTitle: updates.title } : {}),
+        ...(updates.status !== undefined ? { status: updates.status } : {}),
+        ...(updates.tags !== undefined ? { tags: updates.tags } : {}),
+        ...(updates.customFields !== undefined ? { customFields: updates.customFields } : {}),
+        updatedBy: { connect: { id: context.userId } },
       },
     });
 
@@ -611,14 +617,14 @@ export class RecordActivityTool extends BaseTool<InferJsonSchema<typeof recordAc
   };
 
   protected async run(input: InferJsonSchema<typeof recordActivityInputSchema>, context: ToolExecutionContext): Promise<unknown> {
-    const { type, title, description, leadId } = input;
+    const { type, subject, body, leadId } = input;
     
     const activity = await db.leadActivity.create({
       data: {
         workspaceId: context.workspaceId,
         type,
-        title,
-        description,
+        title: subject,
+        description: body,
         leadId,
         userId: context.userId,
         metadata: { agentId: context.agentId },
