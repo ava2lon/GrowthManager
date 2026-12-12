@@ -303,6 +303,7 @@ export async function sendTestEmail(workspaceId: string, to: string, subject: st
   const provider = getEmailProvider("resend")!;
 
   const from = fromEmail || credentials.fromEmail;
+  if (!from) throw new Error("A verified sender email is required for test delivery");
   const fromNameFinal = fromName || credentials.fromName || "GrowthManager";
 
   const result = await provider.sendEmail({
@@ -407,7 +408,7 @@ export async function queueCampaignForDelivery(input: SendCampaignInput) {
   // Queue deliveries for processing (in background)
   // For now, process synchronously for test mode, async for real sends
   if (testMode) {
-    await processDeliveries(campaignId, workspaceId, integrationId, credentials, provider, deliveries);
+    await processDeliveries(campaignId, workspaceId, integrationId, credentials, provider, deliveries.map((delivery, index) => ({ ...delivery, email: recipients[index].email, subscriptionId: delivery.subscriptionId ?? undefined })));
   } else {
     // In production, this would be queued to a background worker
     // For now, we'll process in batches
@@ -502,7 +503,7 @@ async function processDeliveriesInBackground(
   campaignId: string,
   workspaceId: string,
   integrationId: string,
-  credentials: Record<string, unknown>,
+  credentials: EmailProviderCredentials,
   provider: ResendProvider
 ) {
   // This would be called by a background worker
@@ -515,11 +516,14 @@ async function processDeliveriesInBackground(
     },
     take: 50,
     orderBy: {createdAt: "asc"},
+    include: { contact: { select: { email: true } } },
   });
 
   if (deliveries.length === 0) return;
 
-  await processDeliveries(campaignId, workspaceId, integrationId, credentials, provider, deliveries);
+  const eligibleDeliveries = deliveries.flatMap((delivery) => delivery.contact.email ? [{ ...delivery, email: delivery.contact.email, subscriptionId: delivery.subscriptionId ?? undefined }] : []);
+  if (eligibleDeliveries.length === 0) return;
+  await processDeliveries(campaignId, workspaceId, integrationId, credentials, provider, eligibleDeliveries);
 }
 
 /**
