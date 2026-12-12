@@ -49,7 +49,7 @@ export class PrepareEmailDraftTool extends BaseTool<InferJsonSchema<typeof prepa
   };
 
   protected async run(input: InferJsonSchema<typeof prepareEmailDraftInputSchema>, context: ToolExecutionContext): Promise<unknown> {
-    const { subject, preheaderText: preheader, htmlContent, textContent, fromName, fromEmail, replyTo, tags, metadata } = input;
+    const { subject, preheader, htmlContent, textContent, fromName, fromEmail, replyTo, tags, metadata } = input;
     
     const campaign = await db.emailCampaign.create({
       data: {
