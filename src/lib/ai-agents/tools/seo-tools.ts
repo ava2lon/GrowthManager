@@ -269,7 +269,6 @@ export class GenerateSEORecommendationsTool extends BaseTool<InferJsonSchema<typ
               effort: { type: "string", enum: ["LOW", "MEDIUM", "HIGH"] },
               steps: { type: "array", items: { type: "string" } },
               relatedIssues: { type: "array", items: { type: "string" } },
-              estimatedTrafficImpact: { type: "number" },
             },
           },
         },
@@ -300,55 +299,81 @@ export class GenerateSEORecommendationsTool extends BaseTool<InferJsonSchema<typ
       throw new Error(`SEO property not found: ${propertyId}`);
     }
 
-    type RecommendationIssue = { severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "WARNING"; category: string; title: string; description: string; url: string; selector: string | null; recommendation: string; type: string };
-    let issues: RecommendationIssue[] = [];
-    
-    if (auditId) {
-      const audit = await db.sEOAudit.findFirst({
-        where: { id: auditId, workspaceId: context.workspaceId },
-        
-      });
-      if (audit) {
-        issues = [];
-      }
-    } else {
-      const latestAudit = await db.sEOAudit.findFirst({
-        where: { propertyId, workspaceId: context.workspaceId, status: "COMPLETED" },
-        orderBy: { completedAt: "desc" },
-        
-      });
-      if (latestAudit) {
-        issues = [];
-      }
+    type RecommendationIssue = {
+      id: string;
+      severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "INFO";
+      category: string;
+      title: string;
+      description: string;
+      url: string;
+      recommendation: string | null;
+    };
+
+    const audit = auditId
+      ? await db.sEOAudit.findFirst({
+          where: { id: auditId, propertyId, workspaceId: context.workspaceId },
+          select: { id: true, crawlJobId: true, status: true },
+        })
+      : await db.sEOAudit.findFirst({
+          where: { propertyId, workspaceId: context.workspaceId, status: "COMPLETED" },
+          orderBy: { completedAt: "desc" },
+          select: { id: true, crawlJobId: true, status: true },
+        });
+
+    if (!audit) {
+      throw new Error(auditId ? "SEO audit not found for this property and workspace" : "No completed SEO audit exists for this property");
+    }
+    if (audit.status !== "COMPLETED") {
+      throw new Error("SEO recommendations require a completed audit");
+    }
+    if (!audit.crawlJobId) {
+      throw new Error("The selected SEO audit is not linked to a crawl job");
     }
 
-    const priorityOrder = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
-    const minPriority = priorityOrder[(priority as string).toUpperCase() as keyof typeof priorityOrder] || 2;
+    const issues: RecommendationIssue[] = await db.sEOCrawlIssue.findMany({
+      where: { workspaceId: context.workspaceId, propertyId, crawlJobId: audit.crawlJobId, isResolved: false },
+      orderBy: [{ severity: "asc" }, { lastDetectedAt: "desc" }],
+      take: 500,
+      select: { id: true, severity: true, category: true, title: true, description: true, url: true, recommendation: true },
+    });
 
-    const recommendations = issues
-      .filter(issue => priorityOrder[(issue.severity as keyof typeof priorityOrder)] >= minPriority)
+    const categoryByFocus: Record<string, string[]> = {
+      technical: ["HTTP_STATUS", "BROKEN_LINKS", "CANONICAL_URLS", "ROBOTS_DIRECTIVES", "SITEMAP", "ROBOTS_TXT", "REDIRECT_CHAINS", "REDIRECT_LOOPS", "INDEXABILITY", "CRAWL_BUDGET"],
+      content: ["TITLE_TAGS", "META_DESCRIPTIONS", "DUPLICATE_CONTENT", "MISSING_ALT_TEXT", "HEADING_HIERARCHY", "STRUCTURED_DATA"],
+      performance: ["CORE_WEB_VITALS", "MOBILE_USABILITY"],
+      keywords: [],
+      backlinks: [],
+      competitors: [],
+    };
+    const selectedCategories = focusAreas?.flatMap((area) => categoryByFocus[area] ?? []);
+    const focusedIssues = selectedCategories && selectedCategories.length > 0
+      ? issues.filter((issue) => selectedCategories.includes(issue.category))
+      : focusAreas && focusAreas.length > 0 ? [] : issues;
+    const priorityOrder = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1, INFO: 1 };
+    const minPriority = priority === "all" ? 1 : priorityOrder[priority.toUpperCase() as keyof typeof priorityOrder] ?? 3;
+
+    const recommendations = focusedIssues
+      .filter((issue) => priorityOrder[issue.severity] >= minPriority)
       .slice(0, limit)
-      .map((issue, index) => ({
-        id: `rec_${Date.now()}_${index}`,
-        priority: issue.severity,
+      .map((issue) => ({
+        id: issue.id,
+        priority: issue.severity === "INFO" ? "LOW" : issue.severity,
         category: issue.category,
-        title: `Fix: ${issue.title}`,
+        title: issue.title,
         description: issue.description,
-        impact: issue.severity === "CRITICAL" ? "High - Critical for SEO performance" : 
-                issue.severity === "WARNING" ? "Medium - Improves visibility" : "Low - Minor optimization",
-        effort: issue.severity === "CRITICAL" ? "HIGH" : issue.severity === "WARNING" ? "MEDIUM" : "LOW",
+        impact: issue.severity === "CRITICAL" || issue.severity === "HIGH"
+          ? "High priority: address to reduce significant technical or content risk"
+          : issue.severity === "MEDIUM" ? "Moderate priority: address to improve site quality" : "Lower priority: review and resolve when practical",
+        effort: issue.severity === "CRITICAL" || issue.severity === "HIGH" ? "HIGH" : issue.severity === "MEDIUM" ? "MEDIUM" : "LOW",
         steps: [
-          `Identify affected pages: ${issue.url}`,
-          `Locate the issue: ${issue.selector || "Page-level issue"}`,
-          `Implement fix: ${issue.recommendation}`,
-          "Test and validate the fix",
-          "Monitor for improvements",
+          "Review affected URL: " + issue.url,
+          issue.recommendation ?? ("Investigate the " + issue.category.toLowerCase().replace(/_/g, " ") + " issue and determine the appropriate correction."),
+          "Apply the correction and recrawl the affected URL to verify resolution",
         ],
-        relatedIssues: [issue.type],
-        estimatedTrafficImpact: issue.severity === "CRITICAL" ? 15 : issue.severity === "WARNING" ? 5 : 1,
+        relatedIssues: [issue.category],
       }));
 
-    return { recommendations, totalFound: issues.length };
+    return { recommendations, totalFound: focusedIssues.length };
   }
 }
 
