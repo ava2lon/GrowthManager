@@ -470,7 +470,7 @@ export default function SocialSettingsPage() {
   );
 }
 
-function CreateWebhookForm({ onSubmit, onCancel, loading }: { onSubmit: (data: any) => void; onCancel: () => void; loading: boolean }) {
+function CreateWebhookForm({ onSubmit, onCancel, loading }: { onSubmit: (data: CreateWebhookInput) => void; onCancel: () => void; loading: boolean }) {
   const [provider, setProvider] = useState("");
   const [targetUrl, setTargetUrl] = useState("");
   const [events, setEvents] = useState<string[]>([]);
@@ -576,7 +576,7 @@ function CreateWebhookForm({ onSubmit, onCancel, loading }: { onSubmit: (data: a
   );
 }
 
-function CreateApiKeyForm({ onSubmit, onCancel, loading }: { onSubmit: (data: any) => void; onCancel: () => void; loading: boolean }) {
+function CreateApiKeyForm({ onSubmit, onCancel, loading }: { onSubmit: (data: CreateApiKeyInput) => void; onCancel: () => void; loading: boolean }) {
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<string[]>([]);
   const [expiresAt, setExpiresAt] = useState("");
