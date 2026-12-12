@@ -72,6 +72,7 @@ export function DashboardShell({children,user,workspaceName,workspaceRole,worksp
       {mobileNavOpen&&<button type="button" aria-label="Close navigation menu" className="fixed inset-0 z-40 bg-slate-950/50 lg:hidden" onClick={closeMobileNav}/>}
       <aside id="dashboard-sidebar" aria-label="Main navigation" role={mobileNavOpen?"dialog":undefined} aria-modal={mobileNavOpen||undefined} aria-labelledby="dashboard-sidebar-title" className={cn("fixed inset-y-0 left-0 z-50 w-[280px] flex-col border-r border-slate-200 bg-white shadow-xl lg:z-30 lg:w-[250px] lg:shadow-none",mobileNavOpen?"flex":"hidden","lg:flex")}>
         <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-slate-100 px-6">
+          <h2 id="dashboard-sidebar-title" className="sr-only">Main navigation</h2>
           <BrandMark/>
           <button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Close navigation menu" onClick={closeMobileNav}><X size={20}/></button>
         </div>
