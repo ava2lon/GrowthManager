@@ -313,7 +313,7 @@ function ToolsTab({ agent }: { agent: AgentDetail }) {
   );
 }
 
-function KnowledgeTab({ agent }: { agent: any }) {
+function KnowledgeTab({ agent }: { agent: AgentDetail }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -332,7 +332,7 @@ function KnowledgeTab({ agent }: { agent: any }) {
   );
 }
 
-function MemoryTab({ agent }: { agent: any }) {
+function MemoryTab({ agent }: { agent: AgentDetail }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
