@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const getSubscriptionInfoInputSchema = {
   type: "object" as const,
@@ -9,9 +9,9 @@ const getSubscriptionInfoInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class GetSubscriptionInfoTool extends BaseTool {
+export class GetSubscriptionInfoTool extends BaseTool<InferJsonSchema<typeof getSubscriptionInfoInputSchema>> {
   readonly definition = {
     name: "billing.getSubscriptionInfo",
     displayName: "Get Subscription Information",
@@ -69,7 +69,7 @@ export class GetSubscriptionInfoTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof getSubscriptionInfoInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { subscriptionId } = input;
     
     const where: any = { workspaceId: context.workspaceId };
@@ -151,9 +151,9 @@ const getUsageInformationInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class GetUsageInformationTool extends BaseTool {
+export class GetUsageInformationTool extends BaseTool<InferJsonSchema<typeof getUsageInformationInputSchema>> {
   readonly definition = {
     name: "billing.getUsageInfo",
     displayName: "Get Usage Information",
@@ -214,7 +214,7 @@ export class GetUsageInformationTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof getUsageInformationInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { startDate, endDate, metric = "all" } = input;
     
     const start = startDate ? new Date(startDate) : new Date(new Date().setDate(1));
