@@ -182,14 +182,6 @@ export class GetPublishingAnalyticsTool extends BaseTool {
         text: true,
         provider: true,
         publishedAt: true,
-        impressions: true,
-        reach: true,
-        likes: true,
-        comments: true,
-        shares: true,
-        saves: true,
-        videoViews: true,
-        profileVisits: true,
       },
     });
 
