@@ -10,6 +10,8 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const providerSchema = z.enum(["PAYSTACK", "FLUTTERWAVE", "STRIPE"]);
+
 const paystackSchema = z.object({
   secretKey: z.string().min(1),
   publicKey: z.string().min(1),
@@ -40,11 +42,11 @@ export async function PUT(
     if (!auth.context) return auth.response;
 
     const {provider} = await params;
-    const providerUpper = provider.toUpperCase();
-
-    if (!["PAYSTACK", "FLUTTERWAVE", "STRIPE"].includes(providerUpper)) {
+    const providerResult = providerSchema.safeParse(provider.toUpperCase());
+    if (!providerResult.success) {
       return apiErrorResponse("NOT_FOUND", "Unknown provider.", 404, requestId);
     }
+    const providerUpper = providerResult.data;
 
     const body = await request.json();
 
@@ -63,7 +65,7 @@ export async function PUT(
 
     if (!parsed?.success) return apiErrorResponse("VALIDATION_ERROR", "Invalid credentials format.", 400, requestId);
 
-    await saveProviderCredentials(auth.context.workspaceId, providerUpper as any, parsed.data);
+    await saveProviderCredentials(auth.context.workspaceId, providerUpper, parsed.data);
 
     return NextResponse.json(
       {success: true, request_id: requestId},
@@ -84,11 +86,11 @@ export async function GET(
     if (!auth.context) return auth.response;
 
     const {provider} = await params;
-    const providerUpper = provider.toUpperCase();
-
-    if (!["PAYSTACK", "FLUTTERWAVE", "STRIPE"].includes(providerUpper)) {
+    const providerResult = providerSchema.safeParse(provider.toUpperCase());
+    if (!providerResult.success) {
       return apiErrorResponse("NOT_FOUND", "Unknown provider.", 404, requestId);
     }
+    const providerUpper = providerResult.data;
 
     const credentials = await getProviderCredentials(auth.context.workspaceId, providerUpper as any);
 
