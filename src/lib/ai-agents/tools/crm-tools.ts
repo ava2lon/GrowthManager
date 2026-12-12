@@ -582,7 +582,7 @@ const recordActivityInputSchema = {
     status: { type: "string", enum: ["PENDING", "IN_PROGRESS", "COMPLETED", "CANCELLED"], default: "COMPLETED" },
     dueDate: { type: "string", format: "date-time" },
   },
-  required: ["type", "subject", "body"],
+  required: ["type", "subject", "body", "leadId"],
   additionalProperties: false,
 } as const;
 
