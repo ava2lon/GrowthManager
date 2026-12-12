@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry, toPrismaJsonObject } from "../tools";
 
 const readMemoryInputSchema = {
   type: "object" as const,
@@ -138,11 +138,11 @@ export class WriteMemoryTool extends BaseTool<InferJsonSchema<typeof writeMemory
       memory = await db.aIAgentMemory.update({
         where: { id: existing.id },
         data: {
-          value,
+          value: toPrismaJsonObject(value),
           content,
           expiresAt: expiresAt ? new Date(expiresAt) : null,
           tags: tags || [],
-          metadata: metadata || {},
+          metadata: toPrismaJsonObject(metadata ?? {}),
           visibility,
           updatedAt: new Date(),
         },
