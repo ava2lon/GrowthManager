@@ -1,5 +1,5 @@
 import "server-only";
-import { BaseTool, ToolExecutionContext, ToolRegistry } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolRegistry } from "../tools";
 import { z } from "zod";
 
 const fetchUrlInputSchema = {
@@ -14,11 +14,11 @@ const fetchUrlInputSchema = {
   },
   required: ["url"],
   additionalProperties: false,
-};
+} as const;
 
 const fetchUrlRuntimeSchema = z.object({url: z.string().url(), method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).default("GET"), headers: z.record(z.string(), z.string()).default({}), body: z.unknown().optional(), timeout: z.number().int().min(1000).max(60000).default(30000), followRedirects: z.boolean().default(true)}).strict();
 
-export class FetchUrlTool extends BaseTool {
+export class FetchUrlTool extends BaseTool<InferJsonSchema<typeof fetchUrlInputSchema>> {
   readonly definition = {
     name: "web.fetch",
     displayName: "Fetch URL",
@@ -49,7 +49,7 @@ export class FetchUrlTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof fetchUrlInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { url, method = "GET", headers = {}, body, timeout = 30000, followRedirects = true } = input;
     
     // SSRF protection - block private IPs and localhost
@@ -117,11 +117,11 @@ const searchWebInputSchema = {
   },
   required: ["query"],
   additionalProperties: false,
-};
+} as const;
 
 const searchWebRuntimeSchema = z.object({query: z.string().min(1), engine: z.enum(["google", "bing", "duckduckgo"]).default("google"), maxResults: z.number().int().min(1).max(50).default(10), safeSearch: z.boolean().default(true)}).strict();
 
-export class SearchWebTool extends BaseTool {
+export class SearchWebTool extends BaseTool<InferJsonSchema<typeof searchWebInputSchema>> {
   readonly definition = {
     name: "web.search",
     displayName: "Search Web",
@@ -160,7 +160,7 @@ export class SearchWebTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof searchWebInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { query, engine = "google", maxResults = 10, safeSearch = true } = input;
     
     // In a real implementation, this would use a search API
