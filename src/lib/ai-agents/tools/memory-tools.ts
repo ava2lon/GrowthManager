@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const readMemoryInputSchema = {
   type: "object" as const,
@@ -11,9 +11,9 @@ const readMemoryInputSchema = {
   },
   required: ["key"],
   additionalProperties: false,
-};
+} as const;
 
-export class ReadMemoryTool extends BaseTool {
+export class ReadMemoryTool extends BaseTool<InferJsonSchema<typeof readMemoryInputSchema>> {
   readonly definition = {
     name: "memory.read",
     displayName: "Read Agent Memory",
@@ -45,7 +45,7 @@ export class ReadMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof readMemoryInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { key, type, agentId = context.agentId } = input;
     
     const where: any = { workspaceId: context.workspaceId, key };
@@ -95,9 +95,9 @@ const writeMemoryInputSchema = {
   },
   required: ["key", "value"],
   additionalProperties: false,
-};
+} as const;
 
-export class WriteMemoryTool extends BaseTool {
+export class WriteMemoryTool extends BaseTool<InferJsonSchema<typeof writeMemoryInputSchema>> {
   readonly definition = {
     name: "memory.write",
     displayName: "Write Agent Memory",
@@ -126,7 +126,7 @@ export class WriteMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof writeMemoryInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { key, value, content, type = "LONG_TERM", agentId = context.agentId, expiresAt, tags, metadata, visibility = "agent" } = input;
     
     const existing = await db.aIAgentMemory.findFirst({
@@ -191,9 +191,9 @@ const deleteMemoryInputSchema = {
   },
   required: ["key"],
   additionalProperties: false,
-};
+} as const;
 
-export class DeleteMemoryTool extends BaseTool {
+export class DeleteMemoryTool extends BaseTool<InferJsonSchema<typeof deleteMemoryInputSchema>> {
   readonly definition = {
     name: "memory.delete",
     displayName: "Delete Agent Memory",
@@ -220,7 +220,7 @@ export class DeleteMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof deleteMemoryInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { key, type, agentId = context.agentId } = input;
     
     const where: any = { workspaceId: context.workspaceId, key };
@@ -255,9 +255,9 @@ const listMemoryInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class ListMemoryTool extends BaseTool {
+export class ListMemoryTool extends BaseTool<InferJsonSchema<typeof listMemoryInputSchema>> {
   readonly definition = {
     name: "memory.list",
     displayName: "List Agent Memory",
@@ -302,7 +302,7 @@ export class ListMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof listMemoryInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { type, agentId = context.agentId, tags, limit = 50, offset = 0 } = input;
     
     const where: any = { workspaceId: context.workspaceId };
