@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
+import type { SocialProvider } from "@prisma/client";
 
 /**
  * Provider capability matrix - defines what each provider supports
@@ -526,7 +527,7 @@ export async function createPublishingTarget(
       workspaceId,
       contentPostId,
       socialAccountId,
-      provider: provider as any,
+      provider: provider as SocialProvider,
       status: "DRAFT",
       uploadMetadata: normalizePostMetadata(provider, metadata) as Prisma.InputJsonObject,
     },

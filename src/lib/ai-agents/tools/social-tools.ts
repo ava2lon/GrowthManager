@@ -1,6 +1,7 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const draftSocialPostInputSchema = {
   type: "object" as const,
@@ -15,9 +16,9 @@ const draftSocialPostInputSchema = {
   },
   required: ["provider", "accountId", "text"],
   additionalProperties: false,
-};
+} as const;
 
-export class DraftSocialPostTool extends BaseTool {
+export class DraftSocialPostTool extends BaseTool<InferJsonSchema<typeof draftSocialPostInputSchema>> {
   readonly definition = {
     name: "social.draftPost",
     displayName: "Draft Social Post",
@@ -49,7 +50,7 @@ export class DraftSocialPostTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof draftSocialPostInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { provider, accountId, text, mediaIds, scheduledAt, tags, metadata } = input;
     
     const account = await db.socialAccount.findFirst({
@@ -103,9 +104,9 @@ const getPublishingAnalyticsInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class GetPublishingAnalyticsTool extends BaseTool {
+export class GetPublishingAnalyticsTool extends BaseTool<InferJsonSchema<typeof getPublishingAnalyticsInputSchema>> {
   readonly definition = {
     name: "social.getAnalytics",
     displayName: "Get Social Publishing Analytics",
@@ -159,10 +160,10 @@ export class GetPublishingAnalyticsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof getPublishingAnalyticsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { provider, accountId, postId, startDate, endDate, metrics } = input;
     
-    const where: any = { workspaceId: context.workspaceId, status: "PUBLISHED" };
+    const where: Prisma.SocialPostWhereInput = { workspaceId: context.workspaceId, status: "PUBLISHED" };
     
     if (provider) where.provider = provider;
     if (accountId) where.accountId = accountId;
@@ -182,14 +183,6 @@ export class GetPublishingAnalyticsTool extends BaseTool {
         text: true,
         provider: true,
         publishedAt: true,
-        impressions: true,
-        reach: true,
-        likes: true,
-        comments: true,
-        shares: true,
-        saves: true,
-        videoViews: true,
-        profileVisits: true,
       },
     });
 
@@ -213,9 +206,9 @@ const schedulePublishingInputSchema = {
   },
   required: ["postId", "scheduledAt"],
   additionalProperties: false,
-};
+} as const;
 
-export class SchedulePublishingTool extends BaseTool {
+export class SchedulePublishingTool extends BaseTool<InferJsonSchema<typeof schedulePublishingInputSchema>> {
   readonly definition = {
     name: "social.schedulePost",
     displayName: "Schedule Social Post",
@@ -243,7 +236,7 @@ export class SchedulePublishingTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof schedulePublishingInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { postId, scheduledAt, timezone = "UTC" } = input;
     
     const post = await db.socialPost.findFirst({
@@ -290,9 +283,9 @@ const publishPostInputSchema = {
   },
   required: ["postId"],
   additionalProperties: false,
-};
+} as const;
 
-export class PublishSocialPostTool extends BaseTool {
+export class PublishSocialPostTool extends BaseTool<InferJsonSchema<typeof publishPostInputSchema>> {
   readonly definition = {
     name: "social.publishPost",
     displayName: "Publish Social Post",
@@ -322,7 +315,7 @@ export class PublishSocialPostTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof publishPostInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { postId, requireApproval = true } = input;
     
     const post = await db.socialPost.findFirst({
@@ -384,7 +377,7 @@ export class PublishSocialPostTool extends BaseTool {
   }
 }
 
-export function registerSocialTools(registry: any) {
+export function registerSocialTools(registry: ToolRegistry) {
   registry.register(new DraftSocialPostTool());
   registry.register(new GetPublishingAnalyticsTool());
   registry.register(new SchedulePublishingTool());

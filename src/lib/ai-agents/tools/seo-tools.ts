@@ -1,6 +1,8 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { runScheduledAudit } from "@/lib/seo/audit";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const getSEOAuditsInputSchema = {
   type: "object" as const,
@@ -13,9 +15,9 @@ const getSEOAuditsInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class GetSEOAuditsTool extends BaseTool {
+export class GetSEOAuditsTool extends BaseTool<InferJsonSchema<typeof getSEOAuditsInputSchema>> {
   readonly definition = {
     name: "seo.getAudits",
     displayName: "Get SEO Audits",
@@ -63,10 +65,10 @@ export class GetSEOAuditsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof getSEOAuditsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { projectId, propertyId, status, limit = 20, offset = 0 } = input;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.SEOAuditWhereInput = { workspaceId: context.workspaceId };
     
     if (projectId) where.projectId = projectId;
     if (propertyId) where.propertyId = propertyId;
@@ -83,13 +85,14 @@ export class GetSEOAuditsTool extends BaseTool {
           projectId: true,
           propertyId: true,
           name: true,
-          type: true,
           status: true,
-          score: true,
-          issuesCount: true,
-          criticalIssues: true,
-          warningIssues: true,
-          infoIssues: true,
+          overallScore: true,
+          criticalCount: true,
+          highCount: true,
+          mediumCount: true,
+          lowCount: true,
+          infoCount: true,
+          pagesAnalyzed: true,
           startedAt: true,
           completedAt: true,
         },
@@ -111,9 +114,9 @@ const analyzeTechnicalSEOInputSchema = {
   },
   required: ["propertyId"],
   additionalProperties: false,
-};
+} as const;
 
-export class AnalyzeTechnicalSEOTool extends BaseTool {
+export class AnalyzeTechnicalSEOTool extends BaseTool<InferJsonSchema<typeof analyzeTechnicalSEOInputSchema>> {
   readonly definition = {
     name: "seo.analyzeTechnical",
     displayName: "Analyze Technical SEO",
@@ -166,7 +169,7 @@ export class AnalyzeTechnicalSEOTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof analyzeTechnicalSEOInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { propertyId, auditType = "full", url, config } = input;
     
     const property = await db.sEOProperty.findFirst({
@@ -177,53 +180,28 @@ export class AnalyzeTechnicalSEOTool extends BaseTool {
       throw new Error(`SEO property not found: ${propertyId}`);
     }
 
-    const audit = await db.sEOAudit.create({
+    const baseUrl = `${property.preferredProtocol}://${property.domain}`;
+    const crawlUrl = typeof url === "string" && url.length > 0 ? url : baseUrl;
+    const crawlJob = await db.sEOCrawlJob.create({
       data: {
         workspaceId: context.workspaceId,
-        projectId: property.projectId,
         propertyId,
-        name: `${auditType} audit - ${new Date().toISOString().split("T")[0]}`,
-        type: auditType.toUpperCase(),
-        status: "RUNNING",
-        config: { ...config, url },
-        startedAt: new Date(),
-        createdBy: context.userId,
+        trigger: "MANUAL",
+        startUrls: [crawlUrl],
+        sitemapUrls: [`${baseUrl}/sitemap.xml`],
+        ...(typeof config?.maxPages === "number" ? { maxPages: Math.max(1, Math.min(1000, Math.floor(config.maxPages))) } : {}),
+        ...(typeof config?.maxDepth === "number" ? { maxDepth: Math.max(0, Math.min(10, Math.floor(config.maxDepth))) } : {}),
       },
+      select: { id: true },
     });
 
-    // In a real implementation, this would run the actual SEO analysis
-    // For now, we'll simulate the analysis
-    await new Promise(resolve => setTimeout(resolve, 1000));
-
-    const mockIssues = [
-      { type: "MISSING_META_DESCRIPTION", severity: "WARNING", category: "ON_PAGE", title: "Missing Meta Description", description: "Page is missing a meta description tag", url: url || property.url, selector: "head > meta[name='description']", recommendation: "Add a compelling meta description (150-160 characters)" },
-      { type: "MISSING_H1", severity: "CRITICAL", category: "ON_PAGE", title: "Missing H1 Tag", description: "Page is missing an H1 heading", url: url || property.url, selector: "h1", recommendation: "Add a single H1 tag with the primary keyword" },
-      { type: "SLOW_PAGE_SPEED", severity: "WARNING", category: "PERFORMANCE", title: "Slow Page Load Time", description: "Page takes more than 3 seconds to load", url: url || property.url, selector: "body", recommendation: "Optimize images, enable compression, leverage browser caching" },
-      { type: "MISSING_ALT_TEXT", severity: "WARNING", category: "ACCESSIBILITY", title: "Images Missing Alt Text", description: "Several images are missing alt attributes", url: url || property.url, selector: "img:not([alt])", recommendation: "Add descriptive alt text to all images" },
-      { type: "NO_SITEMAP", severity: "INFO", category: "TECHNICAL", title: "No XML Sitemap Found", description: "No sitemap.xml found at the standard location", url: new URL("/sitemap.xml", property.url).toString(), selector: "", recommendation: "Generate and submit an XML sitemap to search consoles" },
-    ];
-
-    const criticalCount = mockIssues.filter(i => i.severity === "CRITICAL").length;
-    const warningCount = mockIssues.filter(i => i.severity === "WARNING").length;
-    const infoCount = mockIssues.filter(i => i.severity === "INFO").length;
-    const score = Math.max(0, 100 - criticalCount * 20 - warningCount * 10 - infoCount * 2);
-
-    await db.sEOAudit.update({
-      where: { id: audit.id },
-      data: {
-        status: "COMPLETED",
-        score,
-        issuesCount: mockIssues.length,
-        criticalIssues: criticalCount,
-        warningIssues: warningCount,
-        infoIssues: infoCount,
-        completedAt: new Date(),
-        issues: { create: mockIssues.map(issue => ({
-          ...issue,
-          workspaceId: context.workspaceId,
-        })) },
-      },
+    await runScheduledAudit(propertyId, context.workspaceId, crawlJob.id);
+    const audit = await db.sEOAudit.findFirst({
+      where: { workspaceId: context.workspaceId, propertyId, crawlJobId: crawlJob.id },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, status: true, overallScore: true, criticalCount: true, highCount: true, mediumCount: true, lowCount: true, infoCount: true, pagesAnalyzed: true, reportData: true },
     });
+    if (!audit) throw new Error("SEO audit completed without producing an audit record");
 
     await db.activityLog.create({
       data: {
@@ -232,16 +210,24 @@ export class AnalyzeTechnicalSEOTool extends BaseTool {
         action: "seo.audit_completed",
         entityType: "SEOAudit",
         entityId: audit.id,
-        metadata: { tool: "seo.analyzeTechnical", agentId: context.agentId, auditType, score },
+        metadata: { tool: "seo.analyzeTechnical", agentId: context.agentId, auditType, score: audit.overallScore },
       },
     });
 
+    const report = typeof audit.reportData === "object" && audit.reportData !== null && !Array.isArray(audit.reportData)
+      ? audit.reportData
+      : {};
     return {
       auditId: audit.id,
-      status: "COMPLETED",
-      issues: mockIssues,
-      score,
-      summary: { critical: criticalCount, warning: warningCount, info: infoCount, passed: Math.max(0, 100 - score) },
+      status: audit.status,
+      issues: "issues" in report ? report.issues : [],
+      score: audit.overallScore ?? 0,
+      summary: {
+        critical: audit.criticalCount,
+        warning: audit.highCount + audit.mediumCount + audit.lowCount,
+        info: audit.infoCount,
+        passed: Math.max(0, 100 - (audit.overallScore ?? 0)),
+      },
     };
   }
 }
@@ -257,9 +243,9 @@ const generateRecommendationsInputSchema = {
   },
   required: ["propertyId"],
   additionalProperties: false,
-};
+} as const;
 
-export class GenerateSEORecommendationsTool extends BaseTool {
+export class GenerateSEORecommendationsTool extends BaseTool<InferJsonSchema<typeof generateRecommendationsInputSchema>> {
   readonly definition = {
     name: "seo.generateRecommendations",
     displayName: "Generate SEO Recommendations",
@@ -283,7 +269,6 @@ export class GenerateSEORecommendationsTool extends BaseTool {
               effort: { type: "string", enum: ["LOW", "MEDIUM", "HIGH"] },
               steps: { type: "array", items: { type: "string" } },
               relatedIssues: { type: "array", items: { type: "string" } },
-              estimatedTrafficImpact: { type: "number" },
             },
           },
         },
@@ -303,7 +288,7 @@ export class GenerateSEORecommendationsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof generateRecommendationsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { propertyId, auditId, focusAreas, priority = "high", limit = 10 } = input;
     
     const property = await db.sEOProperty.findFirst({
@@ -314,58 +299,85 @@ export class GenerateSEORecommendationsTool extends BaseTool {
       throw new Error(`SEO property not found: ${propertyId}`);
     }
 
-    let issues: any[] = [];
-    
-    if (auditId) {
-      const audit = await db.sEOAudit.findFirst({
-        where: { id: auditId, workspaceId: context.workspaceId },
-        
-      });
-      if (audit) {
-        issues = [];
-      }
-    } else {
-      const latestAudit = await db.sEOAudit.findFirst({
-        where: { propertyId, workspaceId: context.workspaceId, status: "COMPLETED" },
-        orderBy: { completedAt: "desc" },
-        
-      });
-      if (latestAudit) {
-        issues = [];
-      }
+    type RecommendationIssue = {
+      id: string;
+      severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "INFO";
+      category: string;
+      title: string;
+      description: string;
+      url: string;
+      recommendation: string | null;
+    };
+
+    const audit = auditId
+      ? await db.sEOAudit.findFirst({
+          where: { id: auditId, propertyId, workspaceId: context.workspaceId },
+          select: { id: true, crawlJobId: true, status: true },
+        })
+      : await db.sEOAudit.findFirst({
+          where: { propertyId, workspaceId: context.workspaceId, status: "COMPLETED" },
+          orderBy: { completedAt: "desc" },
+          select: { id: true, crawlJobId: true, status: true },
+        });
+
+    if (!audit) {
+      throw new Error(auditId ? "SEO audit not found for this property and workspace" : "No completed SEO audit exists for this property");
+    }
+    if (audit.status !== "COMPLETED") {
+      throw new Error("SEO recommendations require a completed audit");
+    }
+    if (!audit.crawlJobId) {
+      throw new Error("The selected SEO audit is not linked to a crawl job");
     }
 
-    const priorityOrder = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
-    const minPriority = priorityOrder[(priority as string).toUpperCase() as keyof typeof priorityOrder] || 2;
+    const issues: RecommendationIssue[] = await db.sEOCrawlIssue.findMany({
+      where: { workspaceId: context.workspaceId, propertyId, crawlJobId: audit.crawlJobId, isResolved: false },
+      orderBy: [{ severity: "asc" }, { lastDetectedAt: "desc" }],
+      take: 500,
+      select: { id: true, severity: true, category: true, title: true, description: true, url: true, recommendation: true },
+    });
 
-    const recommendations = issues
-      .filter(issue => priorityOrder[(issue.severity as keyof typeof priorityOrder)] >= minPriority)
+    const categoryByFocus: Record<string, string[]> = {
+      technical: ["HTTP_STATUS", "BROKEN_LINKS", "CANONICAL_URLS", "ROBOTS_DIRECTIVES", "SITEMAP", "ROBOTS_TXT", "REDIRECT_CHAINS", "REDIRECT_LOOPS", "INDEXABILITY", "CRAWL_BUDGET"],
+      content: ["TITLE_TAGS", "META_DESCRIPTIONS", "DUPLICATE_CONTENT", "MISSING_ALT_TEXT", "HEADING_HIERARCHY", "STRUCTURED_DATA"],
+      performance: ["CORE_WEB_VITALS", "MOBILE_USABILITY"],
+      keywords: [],
+      backlinks: [],
+      competitors: [],
+    };
+    const selectedCategories = focusAreas?.flatMap((area) => categoryByFocus[area] ?? []);
+    const focusedIssues = selectedCategories && selectedCategories.length > 0
+      ? issues.filter((issue) => selectedCategories.includes(issue.category))
+      : focusAreas && focusAreas.length > 0 ? [] : issues;
+    const priorityOrder = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1, INFO: 1 };
+    const minPriority = priority === "all" ? 1 : priorityOrder[priority.toUpperCase() as keyof typeof priorityOrder] ?? 3;
+
+    const recommendations = focusedIssues
+      .filter((issue) => priorityOrder[issue.severity] >= minPriority)
       .slice(0, limit)
-      .map((issue, index) => ({
-        id: `rec_${Date.now()}_${index}`,
-        priority: issue.severity,
+      .map((issue) => ({
+        id: issue.id,
+        priority: issue.severity === "INFO" ? "LOW" : issue.severity,
         category: issue.category,
-        title: `Fix: ${issue.title}`,
+        title: issue.title,
         description: issue.description,
-        impact: issue.severity === "CRITICAL" ? "High - Critical for SEO performance" : 
-                issue.severity === "WARNING" ? "Medium - Improves visibility" : "Low - Minor optimization",
-        effort: issue.severity === "CRITICAL" ? "HIGH" : issue.severity === "WARNING" ? "MEDIUM" : "LOW",
+        impact: issue.severity === "CRITICAL" || issue.severity === "HIGH"
+          ? "High priority: address to reduce significant technical or content risk"
+          : issue.severity === "MEDIUM" ? "Moderate priority: address to improve site quality" : "Lower priority: review and resolve when practical",
+        effort: issue.severity === "CRITICAL" || issue.severity === "HIGH" ? "HIGH" : issue.severity === "MEDIUM" ? "MEDIUM" : "LOW",
         steps: [
-          `Identify affected pages: ${issue.url}`,
-          `Locate the issue: ${issue.selector || "Page-level issue"}`,
-          `Implement fix: ${issue.recommendation}`,
-          "Test and validate the fix",
-          "Monitor for improvements",
+          "Review affected URL: " + issue.url,
+          issue.recommendation ?? ("Investigate the " + issue.category.toLowerCase().replace(/_/g, " ") + " issue and determine the appropriate correction."),
+          "Apply the correction and recrawl the affected URL to verify resolution",
         ],
-        relatedIssues: [issue.type],
-        estimatedTrafficImpact: issue.severity === "CRITICAL" ? 15 : issue.severity === "WARNING" ? 5 : 1,
+        relatedIssues: [issue.category],
       }));
 
-    return { recommendations, totalFound: issues.length };
+    return { recommendations, totalFound: focusedIssues.length };
   }
 }
 
-export function registerSEOTools(registry: any) {
+export function registerSEOTools(registry: ToolRegistry) {
   registry.register(new GetSEOAuditsTool());
   registry.register(new AnalyzeTechnicalSEOTool());
   registry.register(new GenerateSEORecommendationsTool());

@@ -1,6 +1,7 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const discoverWorkflowsInputSchema = {
   type: "object" as const,
@@ -11,9 +12,9 @@ const discoverWorkflowsInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class DiscoverN8nWorkflowsTool extends BaseTool {
+export class DiscoverN8nWorkflowsTool extends BaseTool<InferJsonSchema<typeof discoverWorkflowsInputSchema>> {
   readonly definition = {
     name: "n8n.discoverWorkflows",
     displayName: "Discover n8n Workflows",
@@ -64,10 +65,10 @@ export class DiscoverN8nWorkflowsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof discoverWorkflowsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { integrationId, tags, activeOnly = true } = input;
 
-    const where: any = { workspaceId: context.workspaceId, provider: "n8n" };
+    const where: Prisma.IntegrationWhereInput = { workspaceId: context.workspaceId, provider: "n8n" };
     if (integrationId) where.id = integrationId;
 
     const integration = await db.integration.findFirst({
@@ -123,9 +124,9 @@ const triggerWorkflowInputSchema = {
   },
   required: ["integrationId", "workflowId"],
   additionalProperties: false,
-};
+} as const;
 
-export class TriggerN8nWorkflowTool extends BaseTool {
+export class TriggerN8nWorkflowTool extends BaseTool<InferJsonSchema<typeof triggerWorkflowInputSchema>> {
   readonly definition = {
     name: "n8n.triggerWorkflow",
     displayName: "Trigger n8n Workflow",
@@ -157,7 +158,7 @@ export class TriggerN8nWorkflowTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof triggerWorkflowInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { integrationId, workflowId, inputData = {}, options = {}, waitForCompletion = false, timeoutSeconds = 300 } = input;
 
     const integration = await db.integration.findFirst({
@@ -184,7 +185,6 @@ export class TriggerN8nWorkflowTool extends BaseTool {
         workflowId,
         status: "PENDING",
         mode: "trigger",
-        triggeredBy: "AGENT",
         syncedAt: new Date(),
       },
     });
@@ -232,7 +232,6 @@ export class TriggerN8nWorkflowTool extends BaseTool {
       data: {
         status: "SUCCESS",
         stoppedAt: new Date(),
-        outputData: JSON.stringify(mockOutput),
       },
     });
 
@@ -256,9 +255,9 @@ const getExecutionStatusInputSchema = {
   },
   required: ["integrationId", "executionId"],
   additionalProperties: false,
-};
+} as const;
 
-export class GetN8nExecutionStatusTool extends BaseTool {
+export class GetN8nExecutionStatusTool extends BaseTool<InferJsonSchema<typeof getExecutionStatusInputSchema>> {
   readonly definition = {
     name: "n8n.getExecutionStatus",
     displayName: "Get n8n Execution Status",
@@ -293,7 +292,7 @@ export class GetN8nExecutionStatusTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof getExecutionStatusInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { integrationId, executionId } = input;
 
     const execution = await db.n8nExecutionSnapshot.findFirst({
@@ -311,7 +310,7 @@ export class GetN8nExecutionStatusTool extends BaseTool {
       startedAt: execution.startedAt?.toISOString(),
       finishedAt: execution.stoppedAt?.toISOString(),
       inputData: null,
-      outputData: execution.outputData ? JSON.parse(execution.outputData as string) : null,
+      outputData: null,
       error: null,
       nodesExecuted: 0,
       durationMs: execution.startedAt && execution.stoppedAt
@@ -321,7 +320,7 @@ export class GetN8nExecutionStatusTool extends BaseTool {
   }
 }
 
-export function registerN8nTools(registry: any) {
+export function registerN8nTools(registry: ToolRegistry) {
   registry.register(new DiscoverN8nWorkflowsTool());
   registry.register(new TriggerN8nWorkflowTool());
   registry.register(new GetN8nExecutionStatusTool());

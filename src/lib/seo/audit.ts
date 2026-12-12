@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import {db} from "@/lib/db";
 import {SEOCrawler, analyzePage, CrawlOptions} from "./crawler";
+import type { PageAnalysis as CrawlerPageAnalysis } from "./crawler";
 import {SEOCrawlIssueCategory, SEOCrawlIssueSeverity} from "@prisma/client";
 
 export interface AuditConfig {
@@ -54,7 +55,7 @@ export interface AuditResult {
   infoCount: number;
   pagesAnalyzed: number;
   issues: AuditIssue[];
-  pageAnalyses: PageAnalysis[];
+  pageAnalyses: CrawlerPageAnalysis[];
 }
 
 export interface AuditIssue {
@@ -67,32 +68,6 @@ export interface AuditIssue {
   evidence?: Record<string, unknown>;
 }
 
-export interface PageAnalysis {
-  redirectChain: string[];
-  url: string;
-  httpStatus: number;
-  responseTimeMs: number;
-  title: string | null;
-  metaDescription: string | null;
-  canonicalUrl: string | null;
-  robotsDirectives: string[];
-  ogTitle: string | null;
-  ogDescription: string | null;
-  ogImage: string | null;
-  ogType: string | null;
-  twitterCard: string | null;
-  twitterTitle: string | null;
-  twitterDescription: string | null;
-  twitterImage: string | null;
-  structuredData: unknown[];
-  headingStructure: {level: number; text: string}[];
-  images: {src: string; alt: string}[];
-  internalLinks: string[];
-  externalLinks: string[];
-  wordCount: number;
-  contentHash: string;
-  issues: AuditIssue[];
-}
 
 export class SEOAuditEngine {
   private propertyId: string;
@@ -122,7 +97,7 @@ export class SEOAuditEngine {
     const crawlResults = await this.crawler.crawl(startUrls, sitemapUrls);
 
     // Analyze each page
-    const pageAnalyses: PageAnalysis[] = [];
+    const pageAnalyses: CrawlerPageAnalysis[] = [];
     const allIssues: AuditIssue[] = [];
 
     for (const result of crawlResults) {
@@ -179,7 +154,7 @@ export class SEOAuditEngine {
     };
   }
 
-  private detectDuplicateContent(pageAnalyses: PageAnalysis[], allIssues: AuditIssue[]): void {
+  private detectDuplicateContent(pageAnalyses: CrawlerPageAnalysis[], allIssues: AuditIssue[]): void {
     for (const [hash, urls] of this.contentHashes.entries()) {
       if (urls.length > 1) {
         allIssues.push({
@@ -241,7 +216,7 @@ export class SEOAuditEngine {
     }
   }
 
-  private detectBrokenLinks(pageAnalyses: PageAnalysis[], allIssues: AuditIssue[]): void {
+  private detectBrokenLinks(pageAnalyses: CrawlerPageAnalysis[], allIssues: AuditIssue[]): void {
     const allInternalLinks = new Set<string>();
     const allExternalLinks = new Set<string>();
 
@@ -275,7 +250,7 @@ export class SEOAuditEngine {
     }
   }
 
-  private detectRedirectLoops(pageAnalyses: PageAnalysis[], allIssues: AuditIssue[]): void {
+  private detectRedirectLoops(pageAnalyses: CrawlerPageAnalysis[], allIssues: AuditIssue[]): void {
     for (const page of pageAnalyses) {
       if (page.redirectChain.length > 1) {
         const uniqueUrls = new Set(page.redirectChain);
@@ -370,7 +345,7 @@ export async function runScheduledAudit(
 ): Promise<void> {
   const property = await db.sEOProperty.findUnique({
     where: {id: propertyId},
-    select: {domain: true, preferredProtocol: true, crawlSettings: true},
+    select: {projectId: true, domain: true, preferredProtocol: true, crawlSettings: true},
   });
 
   if (!property) {
@@ -429,6 +404,7 @@ export async function runScheduledAudit(
   await db.sEOAudit.create({
     data: {
       propertyId,
+      projectId: property.projectId,
       workspaceId,
       crawlJobId,
       name: `Scheduled Audit - ${new Date().toISOString().split("T")[0]}`,

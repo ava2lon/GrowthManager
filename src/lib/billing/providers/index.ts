@@ -37,6 +37,7 @@ export interface BillingProvider {
   // Subscriptions
   createSubscription(customerId: string, priceId: string, trialDays?: number, metadata?: Record<string, unknown>): Promise<ProviderSubscription>;
   getSubscription(subscriptionId: string): Promise<ProviderSubscription>;
+  updateSubscription(subscriptionId: string, updates: {priceId?: string; quantity?: number; metadata?: Record<string, unknown>}): Promise<ProviderSubscription>;
   cancelSubscription(subscriptionId: string, atPeriodEnd?: boolean): Promise<ProviderSubscription>;
   resumeSubscription(subscriptionId: string): Promise<ProviderSubscription>;
   
@@ -65,32 +66,24 @@ export async function getProvider(
 ): Promise<BillingProvider> {
   const {getProviderCredentials} = await import("@/lib/billing/billing-config");
   
-  const credentials = await getProviderCredentials(workspaceId, providerType);
-  
-  if (!credentials) {
-    throw new Error(`${providerType} credentials not configured for workspace`);
-  }
-
   switch (providerType) {
-    case "PAYSTACK":
-      return new PaystackProvider(
-        credentials.secretKey,
-        credentials.publicKey,
-        credentials.webhookSecret,
-      );
-    case "FLUTTERWAVE":
-      return new FlutterwaveProvider(
-        credentials.secretKey,
-        credentials.publicKey,
-        credentials.webhookSecret,
-        credentials.encryptionKey,
-      );
-    case "STRIPE":
-      return new StripeProvider(
-        credentials.secretKey,
-        credentials.webhookSecret,
-        credentials.apiVersion,
-      );
+    case "PAYSTACK": {
+      const credentials = await getProviderCredentials(workspaceId, "PAYSTACK");
+      if (!credentials) throw new Error("PAYSTACK credentials not configured for workspace");
+      if (!("publicKey" in credentials)) throw new Error("PAYSTACK public key is missing");
+      return new PaystackProvider(credentials.secretKey, credentials.publicKey, credentials.webhookSecret);
+    }
+    case "FLUTTERWAVE": {
+      const credentials = await getProviderCredentials(workspaceId, "FLUTTERWAVE");
+      if (!credentials) throw new Error("FLUTTERWAVE credentials not configured for workspace");
+      if (!("publicKey" in credentials)) throw new Error("FLUTTERWAVE public key is missing");
+      return new FlutterwaveProvider(credentials.secretKey, credentials.publicKey, credentials.webhookSecret, "encryptionKey" in credentials ? credentials.encryptionKey : undefined);
+    }
+    case "STRIPE": {
+      const credentials = await getProviderCredentials(workspaceId, "STRIPE");
+      if (!credentials) throw new Error("STRIPE credentials not configured for workspace");
+      return new StripeProvider(credentials.secretKey, credentials.webhookSecret, "apiVersion" in credentials ? credentials.apiVersion : undefined);
+    }
     default:
       throw new Error(`Unknown payment provider: ${providerType}`);
   }

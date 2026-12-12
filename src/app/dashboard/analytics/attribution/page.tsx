@@ -7,7 +7,7 @@ export default async function AttributionPage({ searchParams }: { searchParams: 
   const allowedWindows = [7, 30, 90, 365] as const;
   const parsedDays = Number(params.days);
   const days = (allowedWindows as readonly number[]).includes(parsedDays) ? parsedDays : 30;
-  const model = params.model || "LINEAR";
+  const model = (["FIRST_TOUCH", "LAST_TOUCH", "LINEAR", "POSITION_BASED", "TIME_DECAY"] as const).find((candidate) => candidate === params.model) ?? "LINEAR";
 
   const { workspace } = await requireWorkspaceContext();
   const now = new Date();
@@ -17,7 +17,7 @@ export default async function AttributionPage({ searchParams }: { searchParams: 
 
   const [results, totalCount, config] = await Promise.all([
     db.attributionResult.findMany({
-      where: { workspaceId: workspace.id, model: model as any, computedAt: { gte: since, lte: now } },
+      where: { workspaceId: workspace.id, model, computedAt: { gte: since, lte: now } },
       orderBy: { computedAt: "desc" },
       take: 50,
       select: {
@@ -36,7 +36,7 @@ export default async function AttributionPage({ searchParams }: { searchParams: 
         dealId: true,
       },
     }),
-    db.attributionResult.count({ where: { workspaceId: workspace.id, model: model as any, computedAt: { gte: since, lte: now } } }),
+    db.attributionResult.count({ where: { workspaceId: workspace.id, model, computedAt: { gte: since, lte: now } } }),
     db.analyticsConfiguration.findUnique({ where: { workspaceId: workspace.id } }),
   ]);
 

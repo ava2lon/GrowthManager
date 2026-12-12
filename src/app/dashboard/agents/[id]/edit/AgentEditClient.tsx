@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Save, AlertCircle } from "lucide-react";
 import Link from "next/link";
-import type { AIAgent } from "@prisma/client";
+import type { AIAgent, AIModelProvider, AIAgentPurpose, AIAgentStatus } from "@prisma/client";
 
 const PURPOSES = [
   "GROWTH_AUTOMATION", "CRM_AUTOMATION", "EMAIL_MARKETING", "SOCIAL_MEDIA",
@@ -21,6 +21,18 @@ const MODEL_PROVIDERS = [
 ];
 
 const STATUSES = ["ACTIVE", "ARCHIVED", "DISABLED"];
+
+
+type ModelSettingsForm = { temperature: number; maxTokens: number; [key: string]: unknown };
+
+function parseModelSettings(value: AIAgent["modelSettings"]): ModelSettingsForm {
+  const settings = typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+  return {
+    ...settings,
+    temperature: typeof settings.temperature === "number" ? settings.temperature : 0.7,
+    maxTokens: typeof settings.maxTokens === "number" ? settings.maxTokens : 4000,
+  };
+}
 
 interface AgentEditClientProps {
   agent: AIAgent;
@@ -40,7 +52,7 @@ export default function AgentEditClient({ agent, workspaceId }: AgentEditClientP
     purpose: agent.purpose,
     modelProvider: agent.modelProvider,
     modelName: agent.modelName,
-    modelSettings: agent.modelSettings || { temperature: 0.7, maxTokens: 4000 },
+    modelSettings: parseModelSettings(agent.modelSettings),
     enabledTools: agent.enabledTools || [],
     maxSteps: agent.maxSteps,
     maxDurationSeconds: agent.maxDurationSeconds,
@@ -153,7 +165,7 @@ export default function AgentEditClient({ agent, workspaceId }: AgentEditClientP
               <label className="block text-sm font-medium text-slate-700 mb-1">Purpose *</label>
               <select
                 value={formData.purpose}
-                onChange={e => handleChange("purpose", e.target.value)}
+                onChange={e => handleChange("purpose", e.target.value as AIAgentPurpose)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none"
               >
                 {PURPOSES.map(p => (
@@ -165,7 +177,7 @@ export default function AgentEditClient({ agent, workspaceId }: AgentEditClientP
               <label className="block text-sm font-medium text-slate-700 mb-1">Status *</label>
               <select
                 value={formData.status}
-                onChange={e => handleChange("status", e.target.value)}
+                onChange={e => handleChange("status", e.target.value as AIAgentStatus)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none"
               >
                 {STATUSES.map(s => (
@@ -197,7 +209,7 @@ export default function AgentEditClient({ agent, workspaceId }: AgentEditClientP
                   value={formData.modelProvider}
                   onChange={e => {
                     const provider = MODEL_PROVIDERS.find(p => p.value === e.target.value);
-                    handleChange("modelProvider", e.target.value);
+                    handleChange("modelProvider", e.target.value as AIModelProvider);
                     if (provider) handleChange("modelName", provider.models[0]);
                   }}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none"

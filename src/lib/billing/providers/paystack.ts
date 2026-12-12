@@ -332,6 +332,10 @@ export class PaystackProvider {
     };
   }
 
+  async updateSubscription(_subscriptionId: string, _updates: {priceId?: string; quantity?: number; metadata?: Record<string, unknown>}): Promise<ProviderSubscription> {
+    throw new Error("Subscription plan updates are not supported by this provider.");
+  }
+
   async resumeSubscription(subscriptionId: string): Promise<ProviderSubscription> {
     const data = await this.request<{
       id: number;

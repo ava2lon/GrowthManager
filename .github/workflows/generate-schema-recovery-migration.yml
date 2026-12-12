@@ -1,0 +1,97 @@
+name: Generate Prisma schema recovery migration
+
+on:
+  push:
+    branches:
+      - fix/build-lint-blockers-round2
+    paths-ignore:
+      - .github/workflows/generate-schema-recovery-migration.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: growthmanager-schema-recovery-migration
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    if: github.ref == 'refs/heads/fix/build-lint-blockers-round2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: growthmanager_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d growthmanager_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_ci
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_ci
+      SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_shadow_ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/build-lint-blockers-round2
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --include=optional --no-audit --no-fund
+      - name: Create shadow database
+        run: createdb --host=localhost --username=postgres growthmanager_shadow_ci
+        env:
+          PGPASSWORD: postgres
+      - name: Replay migration history and generate schema delta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -e prisma/migrations/20261212080000_reconcile_prisma_schema/migration.sql ]; then
+            echo "Recovery migration already exists; no file will be overwritten."
+            exit 0
+          fi
+          npx prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url "$SHADOW_DATABASE_URL" \
+            --script > /tmp/schema-recovery.sql
+          test -s /tmp/schema-recovery.sql
+          if grep -nEi '^(DROP TABLE|DROP INDEX|DROP TYPE|ALTER TABLE .*DROP COLUMN|ALTER TYPE .*DROP VALUE|ALTER TYPE .*RENAME)' /tmp/schema-recovery.sql; then
+            echo "::error::Destructive schema operations detected; refusing to create migration."
+            exit 1
+          fi
+          if grep -nEi '^ALTER TABLE .*ALTER COLUMN .*DROP DEFAULT;' /tmp/schema-recovery.sql | grep -v '^.*ALTER TABLE "N8nWorkflow" ALTER COLUMN "tags" DROP DEFAULT;$'; then
+            echo "::error::Unreviewed column-default removal detected."
+            exit 1
+          fi
+          mkdir -p prisma/migrations/20261212080000_reconcile_prisma_schema
+          cp /tmp/schema-recovery.sql prisma/migrations/20261212080000_reconcile_prisma_schema/migration.sql
+          echo "Generated $(wc -l < /tmp/schema-recovery.sql) SQL lines."
+          echo "CREATE TYPE: $(grep -c '^CREATE TYPE' /tmp/schema-recovery.sql || true)"
+          echo "CREATE TABLE: $(grep -c '^CREATE TABLE' /tmp/schema-recovery.sql || true)"
+          echo "ALTER TABLE: $(grep -c '^ALTER TABLE' /tmp/schema-recovery.sql || true)"
+          echo "CREATE INDEX: $(grep -Ec '^CREATE( UNIQUE)? INDEX' /tmp/schema-recovery.sql || true)"
+      - name: Commit migration to recovery branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add prisma/migrations/20261212080000_reconcile_prisma_schema/migration.sql
+          if git diff --cached --quiet; then
+            echo "No migration changes to commit."
+            exit 0
+          fi
+          git commit -m "fix(db): add forward-only Prisma schema recovery migration"
+          git push origin HEAD:fix/build-lint-blockers-round2

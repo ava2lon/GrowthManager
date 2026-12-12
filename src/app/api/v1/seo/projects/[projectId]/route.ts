@@ -190,10 +190,6 @@ export async function PATCH(
       return updated;
     });
 
-    if (project === "NOT_FOUND") {
-      return apiErrorResponse("NOT_FOUND", "SEO project not found.", 404, requestId);
-    }
-
     return NextResponse.json(
       {data: {...project, createdAt: project.createdAt.toISOString(), updatedAt: project.updatedAt.toISOString()}, request_id: requestId},
       {headers: {"Cache-Control": "no-store", "X-Request-Id": requestId}}
@@ -296,6 +292,7 @@ export async function DELETE(
       {headers: {"Cache-Control": "no-store", "X-Request-Id": requestId}}
     );
   } catch (e) {
+    if (e instanceof Error && e.message === "NOT_FOUND") return apiErrorResponse("NOT_FOUND", "SEO project not found.", 404, requestId);
     if (idempotencyRecordId && idempotencyWorkspaceId) {
       try {
         await releaseApiIdempotencyClaim({recordId: idempotencyRecordId, workspaceId: idempotencyWorkspaceId, leaseToken: idempotencyLeaseToken!});

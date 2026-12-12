@@ -1,8 +1,17 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { v4 as uuidv4 } from "uuid";
+import type { AIAgentApproval, Prisma } from "@prisma/client";
 import crypto from "crypto";
 
+function toPrismaJsonObject(value: Record<string, unknown>): Prisma.InputJsonObject {
+  const serialized = JSON.stringify(value);
+  if (serialized === undefined) return {};
+  const parsed: unknown = JSON.parse(serialized);
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("Approval payload must serialize to a JSON object.");
+  }
+  return parsed as Prisma.InputJsonObject;
+}
 export interface ApprovalRequest {
   workspaceId: string;
   agentId: string;
@@ -11,11 +20,11 @@ export interface ApprovalRequest {
   title: string;
   description: string;
   actionType: string;
-  actionPayload: Record<string, any>;
+  actionPayload: Record<string, unknown>;
   assignedTo?: string[];
   assignedRoles?: string[];
   expiresAt?: Date;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface ApprovalDecision {
@@ -41,12 +50,12 @@ export class ApprovalService {
         title: request.title,
         description: request.description,
         actionType: request.actionType,
-        actionPayload: request.actionPayload,
+        actionPayload: toPrismaJsonObject(request.actionPayload),
         actionPayloadHash,
         assignedTo: request.assignedTo || [],
         assignedRoles: request.assignedRoles || ["ADMIN", "OWNER"],
         expiresAt: request.expiresAt,
-        metadata: request.metadata || {},
+        metadata: request.metadata ? toPrismaJsonObject(request.metadata) : {},
       },
     });
 
@@ -54,7 +63,7 @@ export class ApprovalService {
     await db.activityLog.create({
       data: {
         workspaceId: request.workspaceId,
-        userId: request.metadata?.requestedBy || "system",
+        userId: typeof request.metadata?.requestedBy === "string" ? request.metadata.requestedBy : "system",
         action: "approval.requested",
         entityType: "AIAgentApproval",
         entityId: approval.id,
@@ -81,7 +90,7 @@ export class ApprovalService {
   }
 
   static async getPendingApprovals(workspaceId: string, userId?: string, roles?: string[]) {
-    const where: any = {
+    const where: Prisma.AIAgentApprovalWhereInput = {
       workspaceId,
       status: "PENDING",
       OR: [
@@ -171,7 +180,7 @@ export class ApprovalService {
     return true;
   }
 
-  private static async resumeExecutionAfterApproval(approval: any): Promise<void> {
+  private static async resumeExecutionAfterApproval(approval: AIAgentApproval): Promise<void> {
     // Update the execution step to continue
     if (approval.stepId) {
       await db.aIAgentExecutionStep.update({
@@ -231,7 +240,7 @@ export class ApprovalService {
     return result.count;
   }
 
-  static async validateApprovalPayload(approvalId: string, payload: Record<string, any>): Promise<boolean> {
+  static async validateApprovalPayload(approvalId: string, payload: Record<string, unknown>): Promise<boolean> {
     const approval = await db.aIAgentApproval.findUnique({
       where: { id: approvalId },
     });
@@ -252,7 +261,7 @@ export function createApprovalRequest(
   agentId: string,
   executionId: string,
   toolName: string,
-  toolInput: Record<string, any>,
+  toolInput: Record<string, unknown>,
   toolDescription: string,
   requiresApproval: boolean,
   assignedRoles: string[] = ["ADMIN", "OWNER"]

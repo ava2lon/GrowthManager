@@ -30,6 +30,11 @@ export default async function BillingSettingsPage() {
   }
 
   const config = await getBillingData(workspace.id);
+  const providerEnabled: Record<string, boolean> = {
+    paystack: config?.paystackEnabled ?? false,
+    flutterwave: config?.flutterwaveEnabled ?? false,
+    stripe: config?.stripeEnabled ?? false,
+  };
   
   // Type assertion for billingAddress JSON field
   const billingAddress = (config?.billingAddress as {
@@ -318,7 +323,7 @@ export default async function BillingSettingsPage() {
             {id: "flutterwave", name: "Flutterwave", description: "African payments across 30+ countries with multiple payment methods", currencies: ["NGN", "USD", "GHS", "KES", "UGX", "TZS", "ZAR"]},
             {id: "stripe", name: "Stripe", description: "Global payments with 135+ currencies and advanced subscription features", currencies: ["USD", "EUR", "GBP", "NGN", "CAD", "AUD", "JPY"]},
           ].map((provider) => (
-            <div key={provider.id} className={`rounded-xl border p-4 ${(config as any)?.[`${provider.id}Enabled`] ? "border-violet-500 bg-violet-50" : "border-slate-200"}`}>
+            <div key={provider.id} className={`rounded-xl border p-4 ${providerEnabled[provider.id] ? "border-violet-500 bg-violet-50" : "border-slate-200"}`}>
               <div className="flex items-start justify-between">
                 <div>
                   <h3 className="font-semibold text-slate-900">{provider.name}</h3>
@@ -331,11 +336,11 @@ export default async function BillingSettingsPage() {
                 </div>
                 <input
                   type="checkbox"
-                  defaultChecked={(config as any)?.[`${provider.id}Enabled`] || false}
+                  defaultChecked={providerEnabled[provider.id] || false}
                   className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                 />
               </div>
-              {(config as any)?.[`${provider.id}Enabled`] && (
+              {providerEnabled[provider.id] && (
                 <button className="mt-4 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition">
                   Configure Credentials
                 </button>

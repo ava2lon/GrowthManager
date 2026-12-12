@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { ArrowLeft, Search, Filter, ChevronDown, Settings, Shield, Zap, Mail, Users, BarChart3, Globe, CreditCard, Database, Brain, Globe2 } from "lucide-react";
 import Link from "next/link";
+import { z } from "zod";
 
 const CATEGORY_ICONS: Record<string, React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>> = {
   CRM: Users,
@@ -32,13 +33,32 @@ const CATEGORY_COLORS: Record<string, string> = {
   CUSTOM: "bg-slate-50 text-slate-700 border-slate-200",
 };
 
+const toolListItemSchema = z.object({
+  name: z.string(),
+  displayName: z.string(),
+  description: z.string(),
+  category: z.string(),
+  requiresApproval: z.boolean(),
+  sensitiveAction: z.boolean(),
+  idempotent: z.boolean(),
+});
+
+const toolResponseSchema = z.object({
+  data: z.object({
+    builtIn: z.array(toolListItemSchema),
+    workspace: z.array(toolListItemSchema),
+  }),
+});
+
+type ToolListItem = z.infer<typeof toolListItemSchema>;
+
 interface ToolsClientProps {
   workspaceId: string;
   canManage: boolean;
 }
 
 export default function ToolsClient({ workspaceId, canManage }: ToolsClientProps) {
-  const [tools, setTools] = useState<any>({ builtIn: [], workspace: [] });
+  const [tools, setTools] = useState<{ builtIn: ToolListItem[]; workspace: ToolListItem[] }>({ builtIn: [], workspace: [] });
   const [loading, setLoading] = useState(true);
   const [categoryFilter, setCategoryFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -47,9 +67,9 @@ export default function ToolsClient({ workspaceId, canManage }: ToolsClientProps
     setLoading(true);
     try {
       const response = await fetch("/api/v1/agents/tools");
-      const data = await response.json();
-      if (response.ok) {
-        setTools(data.data);
+      const parsed = toolResponseSchema.safeParse(await response.json());
+      if (response.ok && parsed.success) {
+        setTools(parsed.data.data);
       }
     } catch (err) {
       console.error("Failed to fetch tools:", err);
@@ -63,7 +83,7 @@ export default function ToolsClient({ workspaceId, canManage }: ToolsClientProps
   }, []);
 
   const allTools = [...tools.builtIn, ...tools.workspace];
-  const filteredTools = allTools.filter((tool: any) => {
+  const filteredTools = allTools.filter((tool) => {
     if (categoryFilter && tool.category !== categoryFilter) return false;
     if (searchQuery && !tool.name.toLowerCase().includes(searchQuery.toLowerCase()) && 
         !tool.displayName.toLowerCase().includes(searchQuery.toLowerCase()) &&
@@ -71,7 +91,7 @@ export default function ToolsClient({ workspaceId, canManage }: ToolsClientProps
     return true;
   });
 
-  const categories = [...new Set(allTools.map((t: any) => t.category))].sort();
+  const categories = [...new Set(allTools.map((t) => t.category))].sort();
 
   return (
     <div className="max-w-7xl mx-auto">
@@ -124,7 +144,7 @@ export default function ToolsClient({ workspaceId, canManage }: ToolsClientProps
         ) : filteredTools.length > 0 ? (
           <div className="p-6">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {filteredTools.map((tool: any) => {
+              {filteredTools.map((tool) => {
                 const Icon = CATEGORY_ICONS[tool.category] || Settings;
                 const colorClass = CATEGORY_COLORS[tool.category] || CATEGORY_COLORS.CUSTOM;
                 

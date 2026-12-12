@@ -217,12 +217,7 @@ export async function PATCH(
       return updated;
     });
 
-    if (property instanceof Response) {
-      return property;
-    }
-    if (property === "NOT_FOUND") {
-      return apiErrorResponse("NOT_FOUND", "SEO property not found.", 404, requestId);
-    }
+    if (property instanceof Response) return property;
 
     return NextResponse.json(
       {data: {...property, createdAt: property.createdAt.toISOString(), updatedAt: property.updatedAt.toISOString()}, request_id: requestId},
@@ -320,6 +315,7 @@ export async function DELETE(
       {headers: {"Cache-Control": "no-store", "X-Request-Id": requestId}}
     );
   } catch (e) {
+    if (e instanceof Error && e.message === "NOT_FOUND") return apiErrorResponse("NOT_FOUND", "SEO property not found.", 404, requestId);
     if (idempotencyRecordId && idempotencyWorkspaceId) {
       try {
         await releaseApiIdempotencyClaim({recordId: idempotencyRecordId, workspaceId: idempotencyWorkspaceId, leaseToken: idempotencyLeaseToken!});

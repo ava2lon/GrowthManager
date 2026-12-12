@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, UsageMetric } from "@prisma/client";
 import "server-only";
 import {db} from "@/lib/db";
 import {requireWorkspaceRole} from "@/lib/workspace";
@@ -96,10 +96,11 @@ export async function createSubscription(input: CreateSubscriptionInput): Promis
   });
 
   if (!customer) {
+    if (!config.billingEmail) throw new Error("Billing email is required before creating a provider customer");
     const providerCustomer = await provider.createCustomer(
       config.billingEmail,
-      config.billingName,
-      config.billingPhone,
+      config.billingName ?? undefined,
+      config.billingPhone ?? undefined,
       {workspaceId: input.workspaceId, workspaceName: workspace.name},
     );
 
@@ -378,10 +379,7 @@ export async function changeSubscriptionPlan(
     await db.billingPlan.update({
       where: {id: newPlanId},
       data: {
-        metadata: {
-          ...priceMetadata,
-          [priceKey]: providerPriceId,
-        },
+        metadata: JSON.parse(JSON.stringify({ ...priceMetadata, [priceKey]: providerPriceId })) as Prisma.InputJsonValue,
       },
     });
   }
@@ -477,10 +475,11 @@ export async function createCheckoutSession(
   });
 
   if (!customer) {
+    if (!config.billingEmail) throw new Error("Billing email is required before creating a provider customer");
     const providerCustomer = await provider.createCustomer(
       config.billingEmail,
-      config.billingName,
-      config.billingPhone,
+      config.billingName ?? undefined,
+      config.billingPhone ?? undefined,
       {workspaceId, workspaceName: workspace.name},
     );
 
@@ -518,7 +517,7 @@ export async function createCheckoutSession(
         metadata: {
           ...priceMetadata,
           [priceKey]: providerPriceId,
-        },
+        } as Prisma.InputJsonValue,
       },
     });
   }
@@ -654,7 +653,7 @@ export async function recordUsage(input: UsageRecordInput): Promise<{success: bo
       data: {
         workspaceId: input.workspaceId,
         subscriptionId: subscription?.id,
-        metric: input.metric as any,
+        metric: input.metric as UsageMetric,
         quantity: input.quantity ?? 1,
         idempotencyKey: input.idempotencyKey,
         referenceId: input.referenceId,
@@ -722,7 +721,7 @@ export async function checkEntitlement(
   const usage = await db.usageRecord.aggregate({
     where: {
       workspaceId,
-      metric: feature.toUpperCase().replace(/_/g, "_") as any,
+      metric: feature.toUpperCase().replace(/_/g, "_") as UsageMetric,
       periodStart,
       periodEnd,
     },

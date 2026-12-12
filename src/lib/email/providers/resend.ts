@@ -171,8 +171,8 @@ export class ResendProvider implements EmailProvider {
         bounce?: {type: string; message: string};
         complaint?: {feedback_type: string};
         click?: {url: string};
-        open?: {};
-        unsubscribe?: {};
+        open?: Record<string, unknown>;
+        unsubscribe?: Record<string, unknown>;
       };
       created_at: string;
     }[];

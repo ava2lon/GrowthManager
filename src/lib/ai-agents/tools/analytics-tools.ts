@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext } from "../tools";
-import { AnalyticsEventType } from "@prisma/client";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolRegistry } from "../tools";
+import { AnalyticsEventType, Prisma } from "@prisma/client";
 
 const getWorkspaceAnalyticsInputSchema = {
   type: "object" as const,
@@ -14,9 +14,9 @@ const getWorkspaceAnalyticsInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class GetWorkspaceAnalyticsTool extends BaseTool {
+export class GetWorkspaceAnalyticsTool extends BaseTool<InferJsonSchema<typeof getWorkspaceAnalyticsInputSchema>> {
   readonly definition = {
     name: "analytics.getWorkspaceAnalytics",
     displayName: "Get Workspace Analytics",
@@ -95,7 +95,7 @@ export class GetWorkspaceAnalyticsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof getWorkspaceAnalyticsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { startDate, endDate, metrics, groupBy = "day", filters } = input;
 
     const start = startDate ? new Date(startDate) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -270,11 +270,11 @@ const generateReportInputSchema = {
     format: { type: "string", enum: ["CSV", "JSON"] },
     scheduledCron: { type: "string" },
   },
-  required: [],
+  required: ["reportType", "name"],
   additionalProperties: false,
-};
+} as const;
 
-export class GenerateReportTool extends BaseTool {
+export class GenerateReportTool extends BaseTool<InferJsonSchema<typeof generateReportInputSchema>> {
   readonly definition = {
     name: "analytics.generateReport",
     displayName: "Generate Report",
@@ -304,8 +304,8 @@ export class GenerateReportTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { reportType, name, description, startDate, endDate, format, scheduledCron, config } = input;
+  protected async run(input: InferJsonSchema<typeof generateReportInputSchema>, context: ToolExecutionContext): Promise<unknown> {
+    const { reportType, name, description, startDate, endDate, format, scheduledCron } = input;
 
     const report = await db.savedReport.create({
       data: {
@@ -313,7 +313,7 @@ export class GenerateReportTool extends BaseTool {
         name,
         description: description ?? null,
         reportType,
-        config: { ...(config as any), startDate, endDate, format },
+        config: { startDate: startDate ?? null, endDate: endDate ?? null, format: format ?? "JSON" },
         isScheduled: !!scheduledCron,
         nextRunAt: scheduledCron ? new Date() : null,
         createdById: context.userId,
@@ -344,9 +344,9 @@ const analyzeAttributionInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class AnalyzeAttributionTool extends BaseTool {
+export class AnalyzeAttributionTool extends BaseTool<InferJsonSchema<typeof analyzeAttributionInputSchema>> {
   readonly definition = {
     name: "analytics.analyzeAttribution",
     displayName: "Analyze Attribution",
@@ -389,10 +389,10 @@ export class AnalyzeAttributionTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof analyzeAttributionInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { conversionId, lookbackDays = 30, model = "linear" } = input;
 
-    const where: Record<string, any> = { workspaceId: context.workspaceId };
+    const where: Prisma.AnalyticsEventWhereInput = { workspaceId: context.workspaceId };
 
     if (conversionId) {
       where.id = conversionId;
@@ -475,7 +475,7 @@ export class AnalyzeAttributionTool extends BaseTool {
   }
 }
 
-export function registerAnalyticsTools(registry: any) {
+export function registerAnalyticsTools(registry: ToolRegistry) {
   registry.register(new GetWorkspaceAnalyticsTool());
   registry.register(new GenerateReportTool());
   registry.register(new AnalyzeAttributionTool());

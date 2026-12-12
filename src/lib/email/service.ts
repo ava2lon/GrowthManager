@@ -1,11 +1,18 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import {db} from "@/lib/db";
 import {encryptIntegrationCredentials, decryptIntegrationCredentials} from "@/lib/integration-crypto";
 import {getEmailProvider, ResendProvider, SendEmailInput} from "./providers";
+import type { EmailWebhookEvent, EmailProviderCredentials } from "./providers";
 import {EmailDeliveryStatus} from "@prisma/client";
 import {generateUnsubscribeToken, verifyUnsubscribeToken} from "./tokens";
 import {nanoid} from "nanoid";
 
+function toPrismaJsonValue(value: unknown): Prisma.InputJsonValue {
+  const serialized = JSON.stringify(value);
+  if (serialized === undefined) return {};
+  const parsed: unknown = JSON.parse(serialized);
+  return parsed === null ? {} : parsed as Prisma.InputJsonValue;
+}
 export interface CreateEmailListInput {
   workspaceId: string;
   name: string;
@@ -68,7 +75,7 @@ export async function createEmailList(input: CreateEmailListInput) {
       name,
       description,
       type,
-      filterJson,
+      filterJson: filterJson === null ? Prisma.JsonNull : filterJson === undefined ? undefined : toPrismaJsonValue(filterJson),
       createdById,
     },
   });
@@ -97,7 +104,7 @@ export async function updateEmailList(listId: string, workspaceId: string, data:
       name: data.name,
       description: data.description,
       type: data.type,
-      filterJson: (data.filterJson ?? null) as Prisma.InputJsonValue | null,
+      filterJson: data.filterJson === null ? Prisma.JsonNull : data.filterJson === undefined ? undefined : toPrismaJsonValue(data.filterJson),
       updatedAt: new Date(),
     },
   });
@@ -296,6 +303,7 @@ export async function sendTestEmail(workspaceId: string, to: string, subject: st
   const provider = getEmailProvider("resend")!;
 
   const from = fromEmail || credentials.fromEmail;
+  if (!from) throw new Error("A verified sender email is required for test delivery");
   const fromNameFinal = fromName || credentials.fromName || "GrowthManager";
 
   const result = await provider.sendEmail({
@@ -400,7 +408,7 @@ export async function queueCampaignForDelivery(input: SendCampaignInput) {
   // Queue deliveries for processing (in background)
   // For now, process synchronously for test mode, async for real sends
   if (testMode) {
-    await processDeliveries(campaignId, workspaceId, integrationId, credentials, provider, deliveries);
+    await processDeliveries(campaignId, workspaceId, integrationId, credentials, provider, deliveries.map((delivery, index) => ({ ...delivery, email: recipients[index].email, subscriptionId: delivery.subscriptionId ?? undefined })));
   } else {
     // In production, this would be queued to a background worker
     // For now, we'll process in batches
@@ -495,7 +503,7 @@ async function processDeliveriesInBackground(
   campaignId: string,
   workspaceId: string,
   integrationId: string,
-  credentials: Record<string, unknown>,
+  credentials: EmailProviderCredentials,
   provider: ResendProvider
 ) {
   // This would be called by a background worker
@@ -508,11 +516,14 @@ async function processDeliveriesInBackground(
     },
     take: 50,
     orderBy: {createdAt: "asc"},
+    include: { contact: { select: { email: true } } },
   });
 
   if (deliveries.length === 0) return;
 
-  await processDeliveries(campaignId, workspaceId, integrationId, credentials, provider, deliveries);
+  const eligibleDeliveries = deliveries.flatMap((delivery) => delivery.contact.email ? [{ ...delivery, email: delivery.contact.email, subscriptionId: delivery.subscriptionId ?? undefined }] : []);
+  if (eligibleDeliveries.length === 0) return;
+  await processDeliveries(campaignId, workspaceId, integrationId, credentials, provider, eligibleDeliveries);
 }
 
 /**
@@ -537,7 +548,7 @@ export async function subscribeContact(input: SubscribeContactInput) {
       // Resubscribe
       return db.emailSubscription.update({
         where: {id: existing.id},
-        data: {status: doubleOptIn ? "PENDING_CONFIRMATION" : "SUBSCRIBED", confirmedAt: doubleOptIn ? null : new Date(), unsubscribedAt: null, preferences: (preferences ?? null) as Prisma.InputJsonValue | null, metadata: (metadata ?? null) as Prisma.InputJsonValue | null, source, sourceId},
+        data: {status: doubleOptIn ? "PENDING_CONFIRMATION" : "SUBSCRIBED", confirmedAt: doubleOptIn ? null : new Date(), unsubscribedAt: null, preferences: preferences === null ? Prisma.JsonNull : preferences === undefined ? undefined : toPrismaJsonValue(preferences), metadata: metadata === null ? Prisma.JsonNull : metadata === undefined ? undefined : toPrismaJsonValue(metadata), source, sourceId},
       });
     }
     return existing;
@@ -557,8 +568,8 @@ export async function subscribeContact(input: SubscribeContactInput) {
       sourceId,
       confirmedAt: doubleOptIn ? null : new Date(),
       doubleOptIn,
-      preferences: (preferences ?? null) as Prisma.InputJsonValue | null,
-      metadata: (metadata ?? null) as Prisma.InputJsonValue | null,
+      preferences: preferences === null ? Prisma.JsonNull : preferences === undefined ? undefined : toPrismaJsonValue(preferences),
+      metadata: metadata === null ? Prisma.JsonNull : metadata === undefined ? undefined : toPrismaJsonValue(metadata),
       unsubscribeToken,
       unsubscribeTokenExpiresAt,
     },
@@ -624,7 +635,7 @@ export async function processEmailWebhook(workspaceId: string, integrationId: st
       email: email.toLowerCase(),
       messageId,
       timestamp,
-      rawPayload: rawPayload as any,
+      rawPayload: toPrismaJsonValue(rawPayload),
       processedAt: new Date(),
     },
   });
@@ -646,7 +657,8 @@ export async function processEmailWebhook(workspaceId: string, integrationId: st
   if (!delivery) return;
 
   const provider = getEmailProvider("resend")!;
-  const newStatus = provider.getDeliveryStatus({eventType, email, messageId, timestamp, rawPayload, providerSpecific: {}} as any);
+  const webhookEvent: EmailWebhookEvent = {eventType, email, messageId, timestamp, rawPayload, providerSpecific: {}};
+  const newStatus = provider.getDeliveryStatus(webhookEvent);
 
   if (!newStatus) return;
 

@@ -1,0 +1,76 @@
+name: Export Prisma schema drift SQL
+
+on:
+  push:
+    branches: [fix/build-lint-blockers-round2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: growthmanager_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d growthmanager_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_ci
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_ci
+      SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_shadow_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --include=optional --no-audit --no-fund
+      - name: Create disposable shadow database
+        run: createdb --host=localhost --username=postgres growthmanager_shadow_ci
+        env:
+          PGPASSWORD: postgres
+      - name: Generate and classify Prisma schema drift
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url "$SHADOW_DATABASE_URL" \
+            --script > schema-reconciliation.sql
+          test -s schema-reconciliation.sql
+          echo "SQL lines: $(wc -l < schema-reconciliation.sql)"
+          echo "SQL statements: $(grep -Ec '^(CREATE|ALTER|DROP|COMMENT|DO)' schema-reconciliation.sql || true)"
+          echo "Statement categories:"
+          for pattern in '^CREATE TYPE' '^CREATE TABLE' '^ALTER TABLE' '^CREATE( UNIQUE)? INDEX' '^DROP ' '^ALTER TYPE' '^CREATE SEQUENCE'; do
+            printf '%-28s %s\n' "$pattern" "$(grep -Ec "$pattern" schema-reconciliation.sql || true)"
+          done
+          echo
+          echo "Destructive or potentially data-impacting statements (manual review required):"
+          grep -nEi '^(DROP |ALTER TABLE .* (DROP|ALTER COLUMN)|ALTER TYPE .* (DROP|RENAME))' schema-reconciliation.sql || true
+          echo
+          echo "Table and index operations:"
+          grep -nE '^(CREATE TABLE|ALTER TABLE|CREATE( UNIQUE)? INDEX|DROP TABLE|DROP INDEX)' schema-reconciliation.sql || true
+          echo
+          echo "First 80 SQL lines:"
+          sed -n '1,80p' schema-reconciliation.sql
+      - name: Upload reconciliation SQL for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema-reconciliation-sql
+          path: schema-reconciliation.sql
+          if-no-files-found: error
+          retention-days: 3
