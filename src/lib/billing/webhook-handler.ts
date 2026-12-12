@@ -13,18 +13,6 @@ import {
   WebhookProcessingStatus,
 } from "@prisma/client";
 
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-}
-function asString(value: unknown, fallback = ""): string {
-  return typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
-}
-function asNumber(value: unknown, fallback = 0): number {
-  const numberValue = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(numberValue) ? numberValue : fallback;
-}
-
 interface ProcessedWebhookResult {
   success: boolean;
   error?: string;
@@ -79,8 +67,7 @@ export async function processPaystackWebhook(
   // Find workspace if not provided
   let wsId = workspaceId;
   if (!wsId) {
-    const payloadData = asRecord(asRecord(payload).data);
-    const customerCode = asString(asRecord(payloadData.customer).customer_code);
+    const customerCode = (payload as any)?.data?.customer?.customer_code;
     if (customerCode) {
       wsId = await findWorkspaceByProviderCustomerId("PAYSTACK", customerCode) ?? null;
     }
@@ -99,13 +86,13 @@ export async function processPaystackWebhook(
       eventType: mapPaystackEventType(eventType),
       status: "PROCESSING",
       rawPayload: JSON.stringify(payload),
-      processedPayload: payload as Prisma.InputJsonValue,
+      processedPayload: payload as any,
     },
   });
 
   try {
-    const data = asRecord(payload);
-    const eventData = asRecord(data.data);
+    const data = payload as any;
+    const eventData = data.data;
 
     switch (eventType) {
       case "charge.success":
@@ -171,8 +158,7 @@ export async function processFlutterwaveWebhook(
   
   let wsId = workspaceId;
   if (!wsId) {
-    const payloadData = asRecord(asRecord(payload).data);
-    const customerId = asString(asRecord(payloadData.customer).id) || asString(payloadData.customer_id);
+    const customerId = (payload as any)?.data?.customer?.id || (payload as any)?.data?.customer_id;
     if (customerId) {
       wsId = await findWorkspaceByProviderCustomerId("FLUTTERWAVE", customerId.toString()) ?? null;
     }
@@ -190,12 +176,12 @@ export async function processFlutterwaveWebhook(
       eventType: mapFlutterwaveEventType(eventType),
       status: "PROCESSING",
       rawPayload: JSON.stringify(payload),
-      processedPayload: payload as Prisma.InputJsonValue,
+      processedPayload: payload as any,
     },
   });
 
   try {
-    const data = payload as Prisma.InputJsonValue;
+    const data = payload as any;
     const eventData = data.data;
 
     switch (eventType) {
@@ -259,7 +245,7 @@ export async function processStripeWebhook(
   
   let wsId = workspaceId;
   if (!wsId) {
-    const customerId = asString(asRecord(asRecord(asRecord(payload).data).object).customer);
+    const customerId = (payload as any)?.data?.object?.customer;
     if (customerId) {
       wsId = await findWorkspaceByProviderCustomerId("STRIPE", customerId.toString()) ?? null;
     }
@@ -277,13 +263,13 @@ export async function processStripeWebhook(
       eventType: mapStripeEventType(eventType),
       status: "PROCESSING",
       rawPayload: JSON.stringify(payload),
-      processedPayload: payload as Prisma.InputJsonValue,
+      processedPayload: payload as any,
     },
   });
 
   try {
-    const event = asRecord(payload);
-    const eventData = asRecord(asRecord(event.data).object);
+    const event = payload as any;
+    const eventData = event.data.object;
 
     switch (eventType) {
       case "invoice.payment_succeeded":
@@ -348,15 +334,15 @@ export async function processStripeWebhook(
 // Paystack event handlers
 async function handlePaystackPaymentSuccess(
   workspaceId: string,
-  eventData: BillingWebhookEventData,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const reference = asString(eventData.reference);
-  const amount = asNumber(eventData.amount) / 100;
-  const currency = asString(eventData.currency);
-  const customerCode = asString(asRecord(eventData.customer).customer_code);
-  const planCode = asString(asRecord(eventData.plan).plan_code);
+  const reference = eventData.reference;
+  const amount = eventData.amount / 100;
+  const currency = eventData.currency;
+  const customerCode = eventData.customer.customer_code;
+  const planCode = eventData.plan?.plan_code;
 
   // Find or create transaction
   // Find or create transaction
@@ -369,8 +355,8 @@ async function handlePaystackPaymentSuccess(
       where: { id: existingTransaction.id },
       data: {
         status: "SUCCESS",
-        processedAt: new Date(asString(eventData.paid_at, new Date().toISOString())),
-        amountCents: Number(asNumber(eventData.amount)) || 0,
+        processedAt: new Date(eventData.paid_at),
+        amountCents: Number(eventData.amount) || 0,
       },
     });
   } else {
@@ -384,9 +370,9 @@ async function handlePaystackPaymentSuccess(
         customerId: "",
         type: "CHARGE",
         status: "SUCCESS",
-        amountCents: Number(asNumber(eventData.amount)) || 0,
+        amountCents: Number(eventData.amount) || 0,
         currency,
-        processedAt: new Date(asString(eventData.paid_at)),
+        processedAt: new Date(eventData.paid_at),
         metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
       },
     });
@@ -417,8 +403,8 @@ async function handlePaystackPaymentSuccess(
           where: {id: invoice.id},
           data: {
             status: "PAID",
-            amountPaidCents: invoice.amountPaidCents + asNumber(eventData.amount),
-            amountDueCents: Math.max(0, invoice.amountDueCents - asNumber(eventData.amount)),
+            amountPaidCents: invoice.amountPaidCents + eventData.amount,
+            amountDueCents: Math.max(0, invoice.amountDueCents - eventData.amount),
             paidAt: new Date(),
           },
         });
@@ -434,13 +420,13 @@ async function handlePaystackPaymentSuccess(
 
 async function handlePaystackPaymentFailed(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const reference = asString(eventData.reference);
-  const customerCode = asString(asRecord(eventData.customer).customer_code);
-  const planCode = asString(asRecord(eventData.plan).plan_code);
+  const reference = eventData.reference;
+  const customerCode = eventData.customer.customer_code;
+  const planCode = eventData.plan?.plan_code;
 
   const existingTx1 = await db.paymentTransaction.findFirst({
     where: { workspaceId, provider: "PAYSTACK", providerTransactionId: reference },
@@ -465,8 +451,8 @@ async function handlePaystackPaymentFailed(
         customerId: "",
         type: "CHARGE",
         status: "FAILED",
-        amountCents: Number(asNumber(eventData.amount)) || 0,
-        currency: asString(eventData.currency, "USD"),
+        amountCents: Number(eventData.amount) || 0,
+        currency: (eventData.currency as string) || "USD",
         failedAt: new Date(),
         failureReason: "Payment failed",
         metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
@@ -488,13 +474,13 @@ async function handlePaystackPaymentFailed(
 
 async function handlePaystackSubscriptionCreated(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionCode = asString(eventData.subscription_code);
-  const planCode = asString(asRecord(eventData.plan).plan_code);
-  const customerCode = asString(asRecord(eventData.customer).customer_code);
+  const subscriptionCode = eventData.subscription_code;
+  const planCode = eventData.plan.plan_code;
+  const customerCode = eventData.customer.customer_code;
 
   const subscription = await findSubscriptionByProviderId("PAYSTACK", subscriptionCode);
   if (subscription) {
@@ -503,8 +489,8 @@ async function handlePaystackSubscriptionCreated(
       data: {
         status: "ACTIVE",
         providerSubscriptionId: subscriptionCode,
-        currentPeriodStart: new Date(asNumber(asNumber(eventData.start)) * 1000),
-        currentPeriodEnd: new Date(asNumber(asNumber(eventData.next_payment_date)) * 1000),
+        currentPeriodStart: new Date(eventData.start * 1000),
+        currentPeriodEnd: new Date(eventData.next_payment_date * 1000),
       },
     });
   }
@@ -512,11 +498,11 @@ async function handlePaystackSubscriptionCreated(
 
 async function handlePaystackSubscriptionCanceled(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionCode = asString(eventData.subscription_code);
+  const subscriptionCode = eventData.subscription_code;
   const subscription = await findSubscriptionByProviderId("PAYSTACK", subscriptionCode);
   
   if (subscription) {
@@ -529,11 +515,11 @@ async function handlePaystackSubscriptionCanceled(
 
 async function handlePaystackSubscriptionRenewed(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionCode = asString(eventData.subscription_code);
+  const subscriptionCode = eventData.subscription_code;
   const subscription = await findSubscriptionByProviderId("PAYSTACK", subscriptionCode);
   
   if (subscription) {
@@ -541,8 +527,8 @@ async function handlePaystackSubscriptionRenewed(
       where: {id: subscription.id},
       data: {
         status: "ACTIVE",
-        currentPeriodStart: new Date(asNumber(eventData.start) * 1000),
-        currentPeriodEnd: new Date(asNumber(eventData.next_payment_date) * 1000),
+        currentPeriodStart: new Date(eventData.start * 1000),
+        currentPeriodEnd: new Date(eventData.next_payment_date * 1000),
       },
     });
   }
@@ -550,11 +536,11 @@ async function handlePaystackSubscriptionRenewed(
 
 async function handlePaystackSubscriptionPastDue(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionCode = asString(eventData.subscription_code);
+  const subscriptionCode = eventData.subscription_code;
   const subscription = await findSubscriptionByProviderId("PAYSTACK", subscriptionCode);
   
   if (subscription) {
@@ -567,7 +553,7 @@ async function handlePaystackSubscriptionPastDue(
 
 async function handlePaystackInvoiceCreated(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
@@ -576,7 +562,7 @@ async function handlePaystackInvoiceCreated(
 
 async function handlePaystackInvoicePaymentFailed(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
@@ -585,12 +571,12 @@ async function handlePaystackInvoicePaymentFailed(
 
 async function handlePaystackRefundProcessed(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const reference = asString(eventData.reference);
-  const amount = asNumber(eventData.amount) / 100;
+  const reference = eventData.reference;
+  const amount = eventData.amount / 100;
 
   const existingTx2 = await db.paymentTransaction.findFirst({
     where: { workspaceId, provider: "PAYSTACK", providerTransactionId: reference },
@@ -600,7 +586,7 @@ async function handlePaystackRefundProcessed(
       where: { id: existingTx2.id },
       data: {
         status: "REFUNDED",
-        amountRefundedCents: Number(asNumber(eventData.amount)) || 0,
+        amountRefundedCents: Number(eventData.amount) || 0,
         refundedAt: new Date(),
       },
     });
@@ -613,10 +599,10 @@ async function handlePaystackRefundProcessed(
         providerTransactionId: reference,
         type: "REFUND",
         status: "REFUNDED",
-        amountCents: Number(asNumber(eventData.amount)) || 0,
-        currency: (asString(eventData.currency) as string) || "USD",
+        amountCents: Number(eventData.amount) || 0,
+        currency: (eventData.currency as string) || "USD",
         processedAt: new Date(),
-        amountRefundedCents: Number(asNumber(eventData.amount)) || 0,
+        amountRefundedCents: Number(eventData.amount) || 0,
         metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
       },
     });
@@ -626,15 +612,15 @@ async function handlePaystackRefundProcessed(
 // Flutterwave event handlers
 async function handleFlutterwavePaymentSuccess(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const flwRef = asString(asString(eventData.flw_ref));
-  const amount = asNumber(eventData.amount) / 100;
-  const currency = asString(eventData.currency);
-  const customerId = asString(asRecord(eventData.customer).id);
-  const planId = asString(eventData.payment_plan);
+  const flwRef = eventData.flw_ref;
+  const amount = eventData.amount / 100;
+  const currency = eventData.currency;
+  const customerId = eventData.customer.id;
+  const planId = eventData.payment_plan;
 
   const existingTx3 = await db.paymentTransaction.findFirst({
     where: { workspaceId, provider: "FLUTTERWAVE", providerTransactionId: flwRef },
@@ -645,8 +631,8 @@ async function handleFlutterwavePaymentSuccess(
       where: { id: existingTx3.id },
       data: {
         status: "SUCCESS",
-        processedAt: new Date(asString(eventData.created_at, new Date().toISOString())),
-        amountCents: Number(asNumber(eventData.amount)) || 0,
+        processedAt: new Date(eventData.created_at),
+        amountCents: Number(eventData.amount) || 0,
       },
     });
   } else {
@@ -660,9 +646,9 @@ async function handleFlutterwavePaymentSuccess(
         customerId: "",
         type: "CHARGE",
         status: "SUCCESS",
-        amountCents: Number(asNumber(eventData.amount)) || 0,
+        amountCents: Number(eventData.amount) || 0,
         currency,
-        processedAt: new Date(asString(eventData.created_at)),
+        processedAt: new Date(eventData.created_at),
         metadata: (eventData.meta ?? {}) as Prisma.InputJsonValue,
       },
     });
@@ -690,8 +676,8 @@ async function handleFlutterwavePaymentSuccess(
           where: {id: invoice.id},
           data: {
             status: "PAID",
-            amountPaidCents: invoice.amountPaidCents + asNumber(eventData.amount),
-            amountDueCents: Math.max(0, invoice.amountDueCents - asNumber(eventData.amount)),
+            amountPaidCents: invoice.amountPaidCents + eventData.amount,
+            amountDueCents: Math.max(0, invoice.amountDueCents - eventData.amount),
             paidAt: new Date(),
           },
         });
@@ -702,13 +688,13 @@ async function handleFlutterwavePaymentSuccess(
 
 async function handleFlutterwavePaymentFailed(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const flwRef = asString(eventData.flw_ref);
-  const customerId = asString(asRecord(eventData.customer).id);
-  const planId = asString(eventData.payment_plan);
+  const flwRef = eventData.flw_ref;
+  const customerId = eventData.customer.id;
+  const planId = eventData.payment_plan;
 
   const existingTx4 = await db.paymentTransaction.findFirst({
     where: { workspaceId, provider: "FLUTTERWAVE", providerTransactionId: flwRef },
@@ -733,8 +719,8 @@ async function handleFlutterwavePaymentFailed(
         customerId: "",
         type: "CHARGE",
         status: "FAILED",
-        amountCents: Number(asNumber(eventData.amount)) || 0,
-        currency: (asString(eventData.currency) as string) || "USD",
+        amountCents: Number(eventData.amount) || 0,
+        currency: (eventData.currency as string) || "USD",
         failedAt: new Date(),
         failureReason: "Payment failed",
         metadata: (eventData.meta ?? {}) as Prisma.InputJsonValue,
@@ -755,12 +741,12 @@ async function handleFlutterwavePaymentFailed(
 
 async function handleFlutterwaveSubscriptionCreated(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionId = asString(eventData.subscription_id);
-  const planId = asString(asRecord(eventData.plan).plan_id);
+  const subscriptionId = eventData.subscription_id;
+  const planId = eventData.plan.plan_id;
   
   const subscription = await findSubscriptionByProviderId("FLUTTERWAVE", subscriptionId);
   if (subscription) {
@@ -768,8 +754,8 @@ async function handleFlutterwaveSubscriptionCreated(
       where: {id: subscription.id},
       data: {
         status: "ACTIVE",
-        currentPeriodStart: new Date(asNumber(eventData.current_period_start) * 1000),
-        currentPeriodEnd: new Date(asNumber(eventData.current_period_end) * 1000),
+        currentPeriodStart: new Date(eventData.current_period_start * 1000),
+        currentPeriodEnd: new Date(eventData.current_period_end * 1000),
       },
     });
   }
@@ -777,11 +763,11 @@ async function handleFlutterwaveSubscriptionCreated(
 
 async function handleFlutterwaveSubscriptionCanceled(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionId = asString(eventData.subscription_id);
+  const subscriptionId = eventData.subscription_id;
   const subscription = await findSubscriptionByProviderId("FLUTTERWAVE", subscriptionId);
   
   if (subscription) {
@@ -794,11 +780,11 @@ async function handleFlutterwaveSubscriptionCanceled(
 
 async function handleFlutterwaveSubscriptionPastDue(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionId = asString(eventData.subscription_id);
+  const subscriptionId = eventData.subscription_id;
   const subscription = await findSubscriptionByProviderId("FLUTTERWAVE", subscriptionId);
   
   if (subscription) {
@@ -811,7 +797,7 @@ async function handleFlutterwaveSubscriptionPastDue(
 
 async function handleFlutterwaveInvoiceCreated(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
@@ -820,7 +806,7 @@ async function handleFlutterwaveInvoiceCreated(
 
 async function handleFlutterwaveInvoicePaymentFailed(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
@@ -829,12 +815,12 @@ async function handleFlutterwaveInvoicePaymentFailed(
 
 async function handleFlutterwaveRefundProcessed(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const flwRef = asString(eventData.flw_ref);
-  const amount = asNumber(eventData.amount) / 100;
+  const flwRef = eventData.flw_ref;
+  const amount = eventData.amount / 100;
 
   const existingTx5 = await db.paymentTransaction.findFirst({
     where: { workspaceId, provider: "FLUTTERWAVE", providerTransactionId: flwRef },
@@ -844,7 +830,7 @@ async function handleFlutterwaveRefundProcessed(
       where: { id: existingTx5.id },
       data: {
         status: "REFUNDED",
-        amountRefundedCents: Number(asNumber(eventData.amount)) || 0,
+        amountRefundedCents: Number(eventData.amount) || 0,
         refundedAt: new Date(),
       },
     });
@@ -857,10 +843,10 @@ async function handleFlutterwaveRefundProcessed(
         providerTransactionId: flwRef,
         type: "REFUND",
         status: "REFUNDED",
-        amountCents: Number(asNumber(eventData.amount)) || 0,
-        currency: (asString(eventData.currency) as string) || "USD",
+        amountCents: Number(eventData.amount) || 0,
+        currency: (eventData.currency as string) || "USD",
         processedAt: new Date(),
-        amountRefundedCents: Number(asNumber(eventData.amount)) || 0,
+        amountRefundedCents: Number(eventData.amount) || 0,
         metadata: (eventData.meta ?? {}) as Prisma.InputJsonValue,
       },
     });
@@ -870,16 +856,16 @@ async function handleFlutterwaveRefundProcessed(
 // Stripe event handlers
 async function handleStripePaymentSuccess(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const paymentIntentId = asString(asString(eventData.payment_intent));
-  const invoiceId = asString(eventData.id);
-  const amount = asNumber(eventData.amount_paid) / 100;
-  const currency = asString(eventData.currency);
-  const customerId = asString(eventData.customer);
-  const subscriptionId = asString(asString(eventData.subscription));
+  const paymentIntentId = eventData.payment_intent;
+  const invoiceId = eventData.id;
+  const amount = eventData.amount_paid / 100;
+  const currency = eventData.currency;
+  const customerId = eventData.customer;
+  const subscriptionId = eventData.subscription;
 
   const existingTx6 = await db.paymentTransaction.findFirst({
     where: { workspaceId, provider: "STRIPE", providerTransactionId: paymentIntentId },
@@ -891,7 +877,7 @@ async function handleStripePaymentSuccess(
       data: {
         status: "SUCCESS",
         processedAt: new Date(),
-        amountCents: Number(asNumber(eventData.amount)) || 0,
+        amountCents: Number(eventData.amount) || 0,
       },
     });
   } else {
@@ -904,7 +890,7 @@ async function handleStripePaymentSuccess(
         providerTransactionId: paymentIntentId,
         type: "SUBSCRIPTION_PAYMENT",
         status: "SUCCESS",
-        amountCents: Number(asNumber(eventData.amount)) || 0,
+        amountCents: Number(eventData.amount) || 0,
         currency,
         processedAt: new Date(),
         metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
@@ -924,8 +910,8 @@ async function handleStripePaymentSuccess(
         where: {id: invoice.id},
         data: {
           status: "PAID",
-          amountPaidCents: invoice.amountPaidCents + asNumber(eventData.amount_paid),
-          amountDueCents: Math.max(0, invoice.amountDueCents - asNumber(eventData.amount_paid)),
+          amountPaidCents: invoice.amountPaidCents + eventData.amount_paid,
+          amountDueCents: Math.max(0, invoice.amountDueCents - eventData.amount_paid),
           paidAt: new Date(),
         },
       });
@@ -939,14 +925,14 @@ async function handleStripePaymentSuccess(
 
 async function handleStripePaymentFailed(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const invoiceId = asString(eventData.id);
-  const customerId = asString(eventData.customer);
-  const subscriptionId = asString(eventData.subscription);
-  const amount = asNumber(eventData.amount_due) / 100;
+  const invoiceId = eventData.id;
+  const customerId = eventData.customer;
+  const subscriptionId = eventData.subscription;
+  const amount = eventData.amount_due / 100;
 
   const transaction = await db.paymentTransaction.create({
     data: {
@@ -954,14 +940,14 @@ async function handleStripePaymentFailed(
       subscriptionId: subscriptionId ? (await findSubscriptionByProviderId("STRIPE", subscriptionId))?.id : undefined,
       customerId: ((await db.billingCustomer.findFirst({ where: { workspaceId, providerCustomerId: customerId } }))?.id) as string,
       provider: "STRIPE",
-      providerTransactionId: asString(eventData.payment_intent) || `failed_${Date.now()}`,
+      providerTransactionId: eventData.payment_intent || `failed_${Date.now()}`,
       type: "SUBSCRIPTION_PAYMENT",
       status: "FAILED",
-      amountCents: Number(asNumber(eventData.amount)) || 0,
-      currency: (asString(eventData.currency) as string) || "USD",
+      amountCents: Number(eventData.amount) || 0,
+      currency: (eventData.currency as string) || "USD",
       failedAt: new Date(),
-      failureReason: asString(asRecord(eventData.last_payment_error).message, "Payment failed") || "Payment failed",
-      failureCode: asString(asRecord(eventData.last_payment_error).code) || undefined,
+      failureReason: eventData.last_payment_error?.message || "Payment failed",
+      failureCode: eventData.last_payment_error?.code,
       metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
     },
   });
@@ -984,11 +970,11 @@ async function handleStripePaymentFailed(
 
 async function handleStripeSubscriptionCreated(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionId = asString(eventData.id);
+  const subscriptionId = eventData.id;
   const subscription = await findSubscriptionByProviderId("STRIPE", subscriptionId);
   
   if (subscription) {
@@ -996,10 +982,10 @@ async function handleStripeSubscriptionCreated(
       where: {id: subscription.id},
       data: {
         status: "ACTIVE",
-        currentPeriodStart: new Date(asNumber(eventData.current_period_start) * 1000),
-        currentPeriodEnd: new Date(asNumber(eventData.current_period_end) * 1000),
-        trialStart: asNumber(eventData.trial_start) ? new Date(asNumber(eventData.trial_start) * 1000) : null,
-        trialEnd: asNumber(eventData.trial_end) ? new Date(asNumber(eventData.trial_end) * 1000) : null,
+        currentPeriodStart: new Date(eventData.current_period_start * 1000),
+        currentPeriodEnd: new Date(eventData.current_period_end * 1000),
+        trialStart: eventData.trial_start ? new Date(eventData.trial_start * 1000) : null,
+        trialEnd: eventData.trial_end ? new Date(eventData.trial_end * 1000) : null,
       },
     });
   }
@@ -1007,24 +993,24 @@ async function handleStripeSubscriptionCreated(
 
 async function handleStripeSubscriptionUpdated(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionId = asString(eventData.id);
+  const subscriptionId = eventData.id;
   const subscription = await findSubscriptionByProviderId("STRIPE", subscriptionId);
   
   if (subscription) {
     await db.workspaceSubscription.update({
       where: {id: subscription.id},
       data: {
-        status: mapStripeSubscriptionStatus(asString(eventData.status, "incomplete")),
-        currentPeriodStart: new Date(asNumber(eventData.current_period_start) * 1000),
-        currentPeriodEnd: new Date(asNumber(eventData.current_period_end) * 1000),
-        cancelAtPeriodEnd: eventData.cancel_at_period_end === true,
-        trialStart: asNumber(eventData.trial_start) ? new Date(asNumber(eventData.trial_start) * 1000) : null,
-        trialEnd: asNumber(eventData.trial_end) ? new Date(asNumber(eventData.trial_end) * 1000) : null,
-        quantity: asNumber(eventData.quantity, 1),
+        status: mapStripeSubscriptionStatus(eventData.status),
+        currentPeriodStart: new Date(eventData.current_period_start * 1000),
+        currentPeriodEnd: new Date(eventData.current_period_end * 1000),
+        cancelAtPeriodEnd: eventData.cancel_at_period_end,
+        trialStart: eventData.trial_start ? new Date(eventData.trial_start * 1000) : null,
+        trialEnd: eventData.trial_end ? new Date(eventData.trial_end * 1000) : null,
+        quantity: eventData.quantity ?? 1,
       },
     });
   }
@@ -1032,11 +1018,11 @@ async function handleStripeSubscriptionUpdated(
 
 async function handleStripeSubscriptionCanceled(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionId = asString(eventData.id);
+  const subscriptionId = eventData.id;
   const subscription = await findSubscriptionByProviderId("STRIPE", subscriptionId);
   
   if (subscription) {
@@ -1044,8 +1030,8 @@ async function handleStripeSubscriptionCanceled(
       where: {id: subscription.id},
       data: {
         status: "CANCELED",
-        canceledAt: new Date(asNumber(eventData.canceled_at) * 1000),
-        endedAt: new Date(asNumber(eventData.ended_at) * 1000),
+        canceledAt: new Date(eventData.canceled_at * 1000),
+        endedAt: new Date(eventData.ended_at * 1000),
       },
     });
   }
@@ -1053,17 +1039,17 @@ async function handleStripeSubscriptionCanceled(
 
 async function handleStripeInvoiceCreated(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const invoiceId = asString(eventData.id);
-  const subscriptionId = asString(eventData.subscription);
-  const customerId = asString(eventData.customer);
+  const invoiceId = eventData.id;
+  const subscriptionId = eventData.subscription;
+  const customerId = eventData.customer;
 
   const subscription = subscriptionId ? await findSubscriptionByProviderId("STRIPE", subscriptionId) : null;
   const customer = await db.billingCustomer.findFirst({
-    where: {workspaceId, providerCustomerId: asString(customerId)},
+    where: {workspaceId, providerCustomerId: customerId.toString()},
   });
 
   if (subscription && customer) {
@@ -1081,13 +1067,13 @@ async function handleStripeInvoiceCreated(
           providerInvoiceId: invoiceId,
           number: `STRIPE-${invoiceId}`,
           status: "DRAFT",
-          currency: (asString(eventData.currency) as string) || "USD",
-          subtotalCents: asNumber(asNumber(eventData.subtotal)),
-          totalCents: asNumber(asNumber(eventData.total)),
-          amountDueCents: asNumber(eventData.amount_due),
-          periodStart: new Date(asNumber(eventData.period_start) * 1000),
-          periodEnd: new Date(asNumber(eventData.period_end) * 1000),
-          dueAt: asNumber(eventData.due_date) ? new Date(asNumber(eventData.due_date) * 1000) : null,
+          currency: (eventData.currency as string) || "USD",
+          subtotalCents: eventData.subtotal,
+          totalCents: eventData.total,
+          amountDueCents: eventData.amount_due,
+          periodStart: new Date(eventData.period_start * 1000),
+          periodEnd: new Date(eventData.period_end * 1000),
+          dueAt: eventData.due_date ? new Date(eventData.due_date * 1000) : null,
           metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
         },
       });
@@ -1097,11 +1083,11 @@ async function handleStripeInvoiceCreated(
 
 async function handleStripeInvoiceFinalized(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const invoiceId = asString(eventData.id);
+  const invoiceId = eventData.id;
   const invoice = await findInvoiceByProviderId("STRIPE", invoiceId);
   
   if (invoice) {
@@ -1114,12 +1100,12 @@ async function handleStripeInvoiceFinalized(
 
 async function handleStripeRefundProcessed(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const chargeId = asString(eventData.charge);
-  const amount = asNumber(eventData.amount) / 100;
+  const chargeId = eventData.charge;
+  const amount = eventData.amount / 100;
 
   const existingTx7 = await db.paymentTransaction.findFirst({
     where: { workspaceId, provider: "STRIPE", providerTransactionId: chargeId },
@@ -1129,7 +1115,7 @@ async function handleStripeRefundProcessed(
       where: { id: existingTx7.id },
       data: {
         status: "REFUNDED",
-        amountRefundedCents: Number(asNumber(eventData.amount)) || 0,
+        amountRefundedCents: Number(eventData.amount) || 0,
         refundedAt: new Date(),
       },
     });
@@ -1142,10 +1128,10 @@ async function handleStripeRefundProcessed(
         providerTransactionId: chargeId,
         type: "REFUND",
         status: "REFUNDED",
-        amountCents: Number(asNumber(eventData.amount)) || 0,
-        currency: (asString(eventData.currency) as string) || "USD",
+        amountCents: Number(eventData.amount) || 0,
+        currency: (eventData.currency as string) || "USD",
         processedAt: new Date(),
-        amountRefundedCents: Number(asNumber(eventData.amount)) || 0,
+        amountRefundedCents: Number(eventData.amount) || 0,
         metadata: (eventData.metadata ?? {}) as Prisma.InputJsonValue,
       },
     });
@@ -1154,11 +1140,11 @@ async function handleStripeRefundProcessed(
 
 async function handleStripeChargeback(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const chargeId = asString(eventData.charge);
+  const chargeId = eventData.charge;
   
   const existingTx8 = await db.paymentTransaction.findFirst({
     where: { workspaceId, provider: "STRIPE", providerTransactionId: chargeId },
@@ -1189,7 +1175,7 @@ async function handleStripeChargeback(
 
 async function handleStripePaymentMethodAttached(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
@@ -1198,11 +1184,11 @@ async function handleStripePaymentMethodAttached(
 
 async function handleStripeCustomerUpdated(
   workspaceId: string,
-  eventData: Record<string, unknown>,
+  eventData: any,
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const customerId = asString(eventData.id);
+  const customerId = eventData.id;
   const customer = await db.billingCustomer.findFirst({
     where: {workspaceId, providerCustomerId: customerId.toString()},
   });
@@ -1211,9 +1197,9 @@ async function handleStripeCustomerUpdated(
     await db.billingCustomer.update({
       where: {id: customer.id},
       data: {
-        email: asString(eventData.email),
-        name: asString(eventData.name),
-        phone: asString(eventData.phone),
+        email: eventData.email,
+        name: eventData.name,
+        phone: eventData.phone,
       },
     });
   }
