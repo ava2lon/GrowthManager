@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const prepareEmailDraftInputSchema = {
   type: "object" as const,
@@ -17,9 +17,9 @@ const prepareEmailDraftInputSchema = {
   },
   required: ["subject", "htmlContent"],
   additionalProperties: false,
-};
+} as const;
 
-export class PrepareEmailDraftTool extends BaseTool {
+export class PrepareEmailDraftTool extends BaseTool<InferJsonSchema<typeof prepareEmailDraftInputSchema>> {
   readonly definition = {
     name: "email.prepareDraft",
     displayName: "Prepare Email Draft",
@@ -48,7 +48,7 @@ export class PrepareEmailDraftTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof prepareEmailDraftInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { subject, preheaderText: preheader, htmlContent, textContent, fromName, fromEmail, replyTo, tags, metadata } = input;
     
     const campaign = await db.emailCampaign.create({
@@ -96,9 +96,9 @@ const searchAudienceInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class SearchEligibleAudienceTool extends BaseTool {
+export class SearchEligibleAudienceTool extends BaseTool<InferJsonSchema<typeof searchAudienceInputSchema>> {
   readonly definition = {
     name: "email.searchAudience",
     displayName: "Search Eligible Email Audience",
@@ -141,7 +141,7 @@ export class SearchEligibleAudienceTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof searchAudienceInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { listId, segmentId, query, filters, limit = 100, offset = 0 } = input;
     
     const where: any = { workspaceId: context.workspaceId, status: "SUBSCRIBED" };
@@ -215,9 +215,9 @@ const createCampaignInputSchema = {
   },
   required: ["name", "subject", "htmlContent", "listIds"],
   additionalProperties: false,
-};
+} as const;
 
-export class CreateEmailCampaignTool extends BaseTool {
+export class CreateEmailCampaignTool extends BaseTool<InferJsonSchema<typeof createCampaignInputSchema>> {
   readonly definition = {
     name: "email.createCampaign",
     displayName: "Create Email Campaign",
@@ -248,7 +248,7 @@ export class CreateEmailCampaignTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof createCampaignInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { name, subject, preheaderText: preheader, htmlContent, textContent, fromName, fromEmail, replyTo, listIds, segmentIds, scheduledAt, tags, metadata } = input;
     
     if (!listIds || listIds.length === 0) {
@@ -299,9 +299,9 @@ const getDeliveryResultsInputSchema = {
   },
   required: ["campaignId"],
   additionalProperties: false,
-};
+} as const;
 
-export class GetDeliveryResultsTool extends BaseTool {
+export class GetDeliveryResultsTool extends BaseTool<InferJsonSchema<typeof getDeliveryResultsInputSchema>> {
   readonly definition = {
     name: "email.getDeliveryResults",
     displayName: "Get Email Delivery Results",
@@ -367,7 +367,7 @@ export class GetDeliveryResultsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof getDeliveryResultsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { campaignId, status, limit = 100, offset = 0 } = input;
     
     const campaign = await db.emailCampaign.findFirst({
