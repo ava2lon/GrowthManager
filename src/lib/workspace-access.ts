@@ -1,5 +1,4 @@
 import type { WorkspaceRole } from "@prisma/client";
-import { hasMinimumWorkspaceRole } from "./workspace-role";
 export { hasMinimumWorkspaceRole } from "./workspace-role";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
