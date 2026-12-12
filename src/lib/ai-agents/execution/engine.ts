@@ -1,8 +1,10 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { createProvider, BaseModelProvider, ProviderRequest, ProviderResponse, StreamChunk } from "../providers";
+import { createProvider, BaseModelProvider, ProviderRequest, ProviderResponse, StreamChunk, ModelProvider, ProviderToolCall } from "../providers";
 import { getTool, getToolDefinitions, ToolExecutionContext } from "../tools";
 import { v4 as uuidv4 } from "uuid";
+
+interface ExecutionInput { enabledTools?: string[]; toolPermissions?: string[]; [key: string]: unknown }
 
 export interface ExecutionContext {
   workspaceId: string;
@@ -12,8 +14,8 @@ export interface ExecutionContext {
   agentVersion: number;
   modelProvider: string;
   modelName: string;
-  modelSettings: Record<string, any>;
-  input: Record<string, any>;
+  modelSettings: Record<string, unknown>;
+  input: ExecutionInput;
   maxSteps: number;
   maxDurationSeconds: number;
   maxTokensPerExecution: number;
@@ -29,8 +31,8 @@ export interface StepResult {
   type: "MODEL_CALL" | "TOOL_CALL" | "APPROVAL_GATE" | "CONDITION" | "DELEGATION" | "HUMAN_INPUT" | "WAIT";
   name: string;
   status: "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED" | "SKIPPED" | "CANCELLED";
-  input: any;
-  output?: any;
+  input: unknown;
+  output?: unknown;
   error?: string;
   errorCode?: string;
   durationMs?: number;
@@ -41,7 +43,7 @@ export interface StepResult {
 export interface ExecutionResult {
   success: boolean;
   output?: any;
-  finalOutput?: any;
+  finalOutput?: unknown;
   steps: StepResult[];
   totalTokens: { prompt: number; completion: number; total: number };
   totalCost: number;
@@ -67,7 +69,7 @@ export class AgentExecutionEngine {
     // Initialize the model provider
     const providerConfig = this.getProviderConfig();
     this.provider = createProvider(
-      context.modelProvider as any,
+      context.modelProvider as ModelProvider,
       providerConfig,
       context.modelName
     );
@@ -258,7 +260,7 @@ Your final response should be a JSON object with the result of the task.`;
       }));
   }
 
-  private async executeToolCall(toolCall: any, stepNumber: number): Promise<StepResult> {
+  private async executeToolCall(toolCall: ProviderToolCall, stepNumber: number): Promise<StepResult> {
     const startTime = Date.now();
     const toolName = toolCall.function.name;
     
@@ -334,7 +336,7 @@ Your final response should be a JSON object with the result of the task.`;
     }
   }
 
-  private buildResult(success: boolean, error?: string, finalOutput?: any): ExecutionResult {
+  private buildResult(success: boolean, error?: string, finalOutput?: unknown): ExecutionResult {
     return {
       success,
       output: finalOutput,
