@@ -11,7 +11,7 @@ function toPrismaJsonValue(value: unknown): Prisma.InputJsonValue {
   const serialized = JSON.stringify(value);
   if (serialized === undefined) return {};
   const parsed: unknown = JSON.parse(serialized);
-  return parsed === null ? Prisma.JsonNull : parsed as Prisma.InputJsonValue;
+  return parsed === null ? {} : parsed as Prisma.InputJsonValue;
 }
 export interface CreateEmailListInput {
   workspaceId: string;
@@ -75,7 +75,7 @@ export async function createEmailList(input: CreateEmailListInput) {
       name,
       description,
       type,
-      filterJson,
+      filterJson: filterJson === null ? Prisma.JsonNull : filterJson === undefined ? undefined : toPrismaJsonValue(filterJson),
       createdById,
     },
   });
@@ -104,7 +104,7 @@ export async function updateEmailList(listId: string, workspaceId: string, data:
       name: data.name,
       description: data.description,
       type: data.type,
-      filterJson: (data.filterJson ?? null) as Prisma.InputJsonValue | null,
+      filterJson: data.filterJson === null ? Prisma.JsonNull : data.filterJson === undefined ? undefined : toPrismaJsonValue(data.filterJson),
       updatedAt: new Date(),
     },
   });
@@ -544,7 +544,7 @@ export async function subscribeContact(input: SubscribeContactInput) {
       // Resubscribe
       return db.emailSubscription.update({
         where: {id: existing.id},
-        data: {status: doubleOptIn ? "PENDING_CONFIRMATION" : "SUBSCRIBED", confirmedAt: doubleOptIn ? null : new Date(), unsubscribedAt: null, preferences: (preferences ?? null) as Prisma.InputJsonValue | null, metadata: (metadata ?? null) as Prisma.InputJsonValue | null, source, sourceId},
+        data: {status: doubleOptIn ? "PENDING_CONFIRMATION" : "SUBSCRIBED", confirmedAt: doubleOptIn ? null : new Date(), unsubscribedAt: null, preferences: preferences === null ? Prisma.JsonNull : preferences === undefined ? undefined : toPrismaJsonValue(preferences), metadata: metadata === null ? Prisma.JsonNull : metadata === undefined ? undefined : toPrismaJsonValue(metadata), source, sourceId},
       });
     }
     return existing;
@@ -564,8 +564,8 @@ export async function subscribeContact(input: SubscribeContactInput) {
       sourceId,
       confirmedAt: doubleOptIn ? null : new Date(),
       doubleOptIn,
-      preferences: (preferences ?? null) as Prisma.InputJsonValue | null,
-      metadata: (metadata ?? null) as Prisma.InputJsonValue | null,
+      preferences: preferences === null ? Prisma.JsonNull : preferences === undefined ? undefined : toPrismaJsonValue(preferences),
+      metadata: metadata === null ? Prisma.JsonNull : metadata === undefined ? undefined : toPrismaJsonValue(metadata),
       unsubscribeToken,
       unsubscribeTokenExpiresAt,
     },
