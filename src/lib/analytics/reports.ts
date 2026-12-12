@@ -1,4 +1,4 @@
-import { Prisma, ReportFormat, ReportStatus } from "@prisma/client";
+import { Prisma, ReportFormat, ReportStatus, AttributionModel } from "@prisma/client";
 import { db } from "@/lib/db";
 import { calculateRevenueMetrics, getRevenueByChannel, getRevenueByCampaign } from "./revenue";
 
