@@ -265,7 +265,7 @@ export class CreateEmailCampaignTool extends BaseTool {
         textContent: textContent || htmlContent.replace(/<[^>]*>/g, ""),
         fromName: fromName || "GrowthManager",
         fromEmail: fromEmail || "noreply@growthmanager.app",
-        replyTo,
+        replyToEmail: replyTo,
         status: scheduledAt ? "SCHEDULED" : "DRAFT",
         scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
         
