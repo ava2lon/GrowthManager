@@ -875,10 +875,15 @@ async function handleFlutterwaveRefundProcessed(
       },
     });
   } else {
+    const refundCustomer = await db.billingCustomer.findFirst({
+      where: { workspaceId, providerCustomerId: customerId },
+      select: { id: true },
+    });
+    if (!refundCustomer) throw new Error("Flutterwave refund customer could not be resolved");
     await db.paymentTransaction.create({
-        customerId: "",
       data: {
         workspaceId,
+        customerId: refundCustomer.id,
         provider: "FLUTTERWAVE",
         providerTransactionId: flwRef,
         type: "REFUND",
