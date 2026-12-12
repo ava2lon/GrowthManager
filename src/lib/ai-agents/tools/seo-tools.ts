@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { runScheduledAudit } from "@/lib/seo/audit";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const getSEOAuditsInputSchema = {
   type: "object" as const,
@@ -14,9 +14,9 @@ const getSEOAuditsInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class GetSEOAuditsTool extends BaseTool {
+export class GetSEOAuditsTool extends BaseTool<InferJsonSchema<typeof getSEOAuditsInputSchema>> {
   readonly definition = {
     name: "seo.getAudits",
     displayName: "Get SEO Audits",
@@ -64,7 +64,7 @@ export class GetSEOAuditsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof getSEOAuditsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { projectId, propertyId, status, limit = 20, offset = 0 } = input;
     
     const where: any = { workspaceId: context.workspaceId };
@@ -113,9 +113,9 @@ const analyzeTechnicalSEOInputSchema = {
   },
   required: ["propertyId"],
   additionalProperties: false,
-};
+} as const;
 
-export class AnalyzeTechnicalSEOTool extends BaseTool {
+export class AnalyzeTechnicalSEOTool extends BaseTool<InferJsonSchema<typeof analyzeTechnicalSEOInputSchema>> {
   readonly definition = {
     name: "seo.analyzeTechnical",
     displayName: "Analyze Technical SEO",
@@ -168,7 +168,7 @@ export class AnalyzeTechnicalSEOTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof analyzeTechnicalSEOInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { propertyId, auditType = "full", url, config } = input;
     
     const property = await db.sEOProperty.findFirst({
@@ -242,9 +242,9 @@ const generateRecommendationsInputSchema = {
   },
   required: ["propertyId"],
   additionalProperties: false,
-};
+} as const;
 
-export class GenerateSEORecommendationsTool extends BaseTool {
+export class GenerateSEORecommendationsTool extends BaseTool<InferJsonSchema<typeof generateRecommendationsInputSchema>> {
   readonly definition = {
     name: "seo.generateRecommendations",
     displayName: "Generate SEO Recommendations",
@@ -288,7 +288,7 @@ export class GenerateSEORecommendationsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof generateRecommendationsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { propertyId, auditId, focusAreas, priority = "high", limit = 10 } = input;
     
     const property = await db.sEOProperty.findFirst({
