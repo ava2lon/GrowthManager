@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { runScheduledAudit } from "@/lib/seo/audit";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const getSEOAuditsInputSchema = {
   type: "object" as const,
@@ -64,7 +64,7 @@ export class GetSEOAuditsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { projectId, propertyId, status, limit = 20, offset = 0 } = input;
     
     const where: any = { workspaceId: context.workspaceId };
@@ -168,7 +168,7 @@ export class AnalyzeTechnicalSEOTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { propertyId, auditType = "full", url, config } = input;
     
     const property = await db.sEOProperty.findFirst({
@@ -288,7 +288,7 @@ export class GenerateSEORecommendationsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { propertyId, auditId, focusAreas, priority = "high", limit = 10 } = input;
     
     const property = await db.sEOProperty.findFirst({
@@ -350,7 +350,7 @@ export class GenerateSEORecommendationsTool extends BaseTool {
   }
 }
 
-export function registerSEOTools(registry: any) {
+export function registerSEOTools(registry: ToolRegistry) {
   registry.register(new GetSEOAuditsTool());
   registry.register(new AnalyzeTechnicalSEOTool());
   registry.register(new GenerateSEORecommendationsTool());
