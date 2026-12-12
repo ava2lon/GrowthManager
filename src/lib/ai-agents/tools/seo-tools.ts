@@ -1,4 +1,5 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { runScheduledAudit } from "@/lib/seo/audit";
 import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
@@ -67,7 +68,7 @@ export class GetSEOAuditsTool extends BaseTool<InferJsonSchema<typeof getSEOAudi
   protected async run(input: InferJsonSchema<typeof getSEOAuditsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { projectId, propertyId, status, limit = 20, offset = 0 } = input;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.SEOAuditWhereInput = { workspaceId: context.workspaceId };
     
     if (projectId) where.projectId = projectId;
     if (propertyId) where.propertyId = propertyId;
@@ -299,7 +300,8 @@ export class GenerateSEORecommendationsTool extends BaseTool<InferJsonSchema<typ
       throw new Error(`SEO property not found: ${propertyId}`);
     }
 
-    let issues: any[] = [];
+    type RecommendationIssue = { severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "WARNING"; category: string; title: string; description: string; url: string; selector: string | null; recommendation: string; type: string };
+    const issues: RecommendationIssue[] = [];
     
     if (auditId) {
       const audit = await db.sEOAudit.findFirst({
