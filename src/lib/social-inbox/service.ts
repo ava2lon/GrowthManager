@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
+import type { SocialProvider } from "@prisma/client";
 import type {
   NormalizedInboxItem,
   NormalizedConversation,
@@ -64,7 +65,7 @@ export async function ingestInboxEvents(
 
 async function upsertConversation(
   workspaceId: string,
-  socialAccount: { id: string; brandId: string | null; provider: string },
+  socialAccount: { id: string; brandId: string | null; provider: SocialProvider },
   conversation: NormalizedConversation
 ): Promise<string> {
   const existing = await db.socialConversation.findFirst({
@@ -114,7 +115,7 @@ async function upsertConversation(
 
 async function upsertInboxItem(
   workspaceId: string,
-  socialAccount: { id: string; brandId: string | null; provider: string },
+  socialAccount: { id: string; brandId: string | null; provider: SocialProvider },
   item: NormalizedInboxItem,
   conversationId: string | null,
   providerEventId: string
