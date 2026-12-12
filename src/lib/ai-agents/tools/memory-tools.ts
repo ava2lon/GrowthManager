@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const readMemoryInputSchema = {
   type: "object" as const,
@@ -45,7 +45,7 @@ export class ReadMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { key, type, agentId = context.agentId } = input;
     
     const where: any = { workspaceId: context.workspaceId, key };
@@ -126,7 +126,7 @@ export class WriteMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { key, value, content, type = "LONG_TERM", agentId = context.agentId, expiresAt, tags, metadata, visibility = "agent" } = input;
     
     const existing = await db.aIAgentMemory.findFirst({
@@ -220,7 +220,7 @@ export class DeleteMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { key, type, agentId = context.agentId } = input;
     
     const where: any = { workspaceId: context.workspaceId, key };
@@ -302,7 +302,7 @@ export class ListMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { type, agentId = context.agentId, tags, limit = 50, offset = 0 } = input;
     
     const where: any = { workspaceId: context.workspaceId };
@@ -336,7 +336,7 @@ export class ListMemoryTool extends BaseTool {
   }
 }
 
-export function registerMemoryTools(registry: any) {
+export function registerMemoryTools(registry: ToolRegistry) {
   registry.register(new ReadMemoryTool());
   registry.register(new WriteMemoryTool());
   registry.register(new DeleteMemoryTool());
