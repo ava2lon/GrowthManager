@@ -7,6 +7,13 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_BODY_BYTES = 256 * 1024;
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+function asString(value: unknown): string | undefined {
+  return typeof value === "string" ? value : typeof value === "number" ? String(value) : undefined;
+}
+
 
 async function readBoundedBody(request: Request): Promise<string | null> {
   if (!request.body) return "";
@@ -51,17 +58,17 @@ export async function POST(request: Request) {
     return NextResponse.json({error: "Invalid payload"}, {status: 400});
   }
 
-  const eventType = (payload as any)?.event;
+  const payloadRecord = asRecord(payload);\n  const payloadData = asRecord(payloadRecord.data);\n  const eventType = asString(payloadRecord.event);
   if (!eventType || typeof eventType !== "string") {
     return NextResponse.json({error: "Invalid event"}, {status: 400});
   }
 
-  const providerEventId = (payload as any)?.data?.id?.toString() || `paystack_${Date.now()}`;
+  const providerEventId = asString(payloadData.id) || `paystack_${Date.now()}`;
   const signature = request.headers.get("x-paystack-signature");
 
   // Verify signature if we can find the workspace
   let workspaceId: string | null = null;
-  const customerCode = (payload as any)?.data?.customer?.customer_code;
+  const customerCode = asString(asRecord(payloadData.customer).customer_code);
   if (customerCode) {
     const customer = await db.billingCustomer.findFirst({
       where: {provider: "PAYSTACK", providerCustomerId: customerCode},
