@@ -1,4 +1,5 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
@@ -144,10 +145,13 @@ export class SearchEligibleAudienceTool extends BaseTool<InferJsonSchema<typeof 
   protected async run(input: InferJsonSchema<typeof searchAudienceInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { listId, segmentId, query, filters, limit = 100, offset = 0 } = input;
     
-    const where: any = { workspaceId: context.workspaceId, status: "SUBSCRIBED" };
+    if (segmentId || filters) {
+      throw new Error("Audience segment and custom-field filtering are not supported by the current email subscription schema.");
+    }
+    const where: Prisma.EmailSubscriptionWhereInput = { workspaceId: context.workspaceId, status: "SUBSCRIBED" };
     
     if (listId) {
-      where.listMemberships = { some: { listId } };
+      where.listId = listId;
     }
     
     if (segmentId) {
@@ -155,18 +159,13 @@ export class SearchEligibleAudienceTool extends BaseTool<InferJsonSchema<typeof 
     }
     
     if (query) {
-      where.OR = [
+      where.contact = { is: { OR: [
         { email: { contains: query, mode: "insensitive" } },
         { firstName: { contains: query, mode: "insensitive" } },
         { lastName: { contains: query, mode: "insensitive" } },
-      ];
+      ] } };
     }
 
-    if (filters) {
-      Object.entries(filters).forEach(([key, value]) => {
-        where.customFields = { ...where.customFields, [key]: value };
-      });
-    }
 
     const [subscribers, total] = await Promise.all([
       db.emailSubscription.findMany({
@@ -383,7 +382,7 @@ export class GetDeliveryResultsTool extends BaseTool<InferJsonSchema<typeof getD
       throw new Error(`Campaign not found: ${campaignId}`);
     }
 
-    const where: any = { campaignId };
+    const where: Prisma.EmailDeliveryWhereInput = { campaignId };
     if (status) where.status = status;
 
     const [deliveries, total] = await Promise.all([
