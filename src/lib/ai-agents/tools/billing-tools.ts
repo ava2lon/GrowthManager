@@ -241,7 +241,7 @@ export class GetUsageInformationTool extends BaseTool {
       }) : [],
     ]);
 
-    let tokensByProvider: Record<string, number> = {};
+    const tokensByProvider: Record<string, number> = {};
     for (const usage of tokenBreakdown) {
       const providerData = usage.providerBreakdown as Record<string, number> || {};
       for (const [provider, count] of Object.entries(providerData)) {
