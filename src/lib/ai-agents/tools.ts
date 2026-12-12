@@ -1,7 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { Prisma } from "@prisma/client";
-import { z } from "zod";
 
 export type InferJsonSchema<S> =
   S extends { enum: readonly (infer E)[] } ? E :
@@ -36,11 +35,11 @@ export function toPrismaJsonObject(value: Record<string, unknown>): Prisma.Input
       if (prototype !== Object.prototype && prototype !== null) {
         throw new TypeError("Only plain objects can be stored as JSON");
       }
-      const result: Prisma.InputJsonObject = {};
+      const result: Record<string, Prisma.InputJsonValue | null> = {};
       for (const [key, item] of Object.entries(entry as Record<string, unknown>)) {
         if (item !== undefined) result[key] = normalize(item);
       }
-      return result;
+      return result as Prisma.InputJsonObject;
     }
     throw new TypeError("Value contains a non-JSON data type");
   };
