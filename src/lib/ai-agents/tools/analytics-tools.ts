@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolRegistry } from "../tools";
 import { AnalyticsEventType } from "@prisma/client";
 
 const getWorkspaceAnalyticsInputSchema = {
@@ -95,7 +95,7 @@ export class GetWorkspaceAnalyticsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { startDate, endDate, metrics, groupBy = "day", filters } = input;
 
     const start = startDate ? new Date(startDate) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -304,7 +304,7 @@ export class GenerateReportTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { reportType, name, description, startDate, endDate, format, scheduledCron, config } = input;
 
     const report = await db.savedReport.create({
@@ -389,7 +389,7 @@ export class AnalyzeAttributionTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { conversionId, lookbackDays = 30, model = "linear" } = input;
 
     const where: Record<string, any> = { workspaceId: context.workspaceId };
@@ -475,7 +475,7 @@ export class AnalyzeAttributionTool extends BaseTool {
   }
 }
 
-export function registerAnalyticsTools(registry: any) {
+export function registerAnalyticsTools(registry: ToolRegistry) {
   registry.register(new GetWorkspaceAnalyticsTool());
   registry.register(new GenerateReportTool());
   registry.register(new AnalyzeAttributionTool());
