@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import {db} from "@/lib/db";
 import {encryptIntegrationCredentials, decryptIntegrationCredentials} from "@/lib/integration-crypto";
 import {getEmailProvider, ResendProvider, SendEmailInput} from "./providers";
-import type { EmailWebhookEvent } from "./providers";
+import type { EmailWebhookEvent, EmailProviderCredentials } from "./providers";
 import {EmailDeliveryStatus} from "@prisma/client";
 import {generateUnsubscribeToken, verifyUnsubscribeToken} from "./tokens";
 import {nanoid} from "nanoid";
