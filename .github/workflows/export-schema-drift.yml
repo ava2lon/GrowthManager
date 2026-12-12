@@ -41,7 +41,8 @@ jobs:
         run: createdb --host=localhost --username=postgres growthmanager_shadow_ci
         env:
           PGPASSWORD: postgres
-      - name: Generate schema reconciliation SQL
+      - name: Generate and classify Prisma schema drift
+        shell: bash
         run: |
           set -euo pipefail
           npx prisma migrate diff \
@@ -50,9 +51,21 @@ jobs:
             --shadow-database-url "$SHADOW_DATABASE_URL" \
             --script > schema-reconciliation.sql
           test -s schema-reconciliation.sql
-          echo "Generated SQL lines: $(wc -l < schema-reconciliation.sql)"
-          echo "SQL statements: $(grep -Ec '^(CREATE|ALTER|DROP|COMMENT|DO|CREATE UNIQUE)' schema-reconciliation.sql || true)"
-          sed -n '1,100p' schema-reconciliation.sql
+          echo "SQL lines: $(wc -l < schema-reconciliation.sql)"
+          echo "SQL statements: $(grep -Ec '^(CREATE|ALTER|DROP|COMMENT|DO)' schema-reconciliation.sql || true)"
+          echo "Statement categories:"
+          for pattern in '^CREATE TYPE' '^CREATE TABLE' '^ALTER TABLE' '^CREATE( UNIQUE)? INDEX' '^DROP ' '^ALTER TYPE' '^CREATE SEQUENCE'; do
+            printf '%-28s %s\n' "$pattern" "$(grep -Ec "$pattern" schema-reconciliation.sql || true)"
+          done
+          echo
+          echo "Destructive or potentially data-impacting statements (manual review required):"
+          grep -nEi '^(DROP |ALTER TABLE .* (DROP|ALTER COLUMN)|ALTER TYPE .* (DROP|RENAME))' schema-reconciliation.sql || true
+          echo
+          echo "Table and index operations:"
+          grep -nE '^(CREATE TABLE|ALTER TABLE|CREATE( UNIQUE)? INDEX|DROP TABLE|DROP INDEX)' schema-reconciliation.sql || true
+          echo
+          echo "First 80 SQL lines:"
+          sed -n '1,80p' schema-reconciliation.sql
       - name: Upload reconciliation SQL for review
         uses: actions/upload-artifact@v4
         with:
