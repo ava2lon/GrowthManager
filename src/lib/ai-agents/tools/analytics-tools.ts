@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolRegistry } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolRegistry } from "../tools";
 import { AnalyticsEventType } from "@prisma/client";
 
 const getWorkspaceAnalyticsInputSchema = {
@@ -14,9 +14,9 @@ const getWorkspaceAnalyticsInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class GetWorkspaceAnalyticsTool extends BaseTool {
+export class GetWorkspaceAnalyticsTool extends BaseTool<InferJsonSchema<typeof getWorkspaceAnalyticsInputSchema>> {
   readonly definition = {
     name: "analytics.getWorkspaceAnalytics",
     displayName: "Get Workspace Analytics",
@@ -95,7 +95,7 @@ export class GetWorkspaceAnalyticsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof getWorkspaceAnalyticsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { startDate, endDate, metrics, groupBy = "day", filters } = input;
 
     const start = startDate ? new Date(startDate) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -272,9 +272,9 @@ const generateReportInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class GenerateReportTool extends BaseTool {
+export class GenerateReportTool extends BaseTool<InferJsonSchema<typeof generateReportInputSchema>> {
   readonly definition = {
     name: "analytics.generateReport",
     displayName: "Generate Report",
@@ -304,7 +304,7 @@ export class GenerateReportTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof generateReportInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { reportType, name, description, startDate, endDate, format, scheduledCron, config } = input;
 
     const report = await db.savedReport.create({
@@ -344,9 +344,9 @@ const analyzeAttributionInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class AnalyzeAttributionTool extends BaseTool {
+export class AnalyzeAttributionTool extends BaseTool<InferJsonSchema<typeof analyzeAttributionInputSchema>> {
   readonly definition = {
     name: "analytics.analyzeAttribution",
     displayName: "Analyze Attribution",
@@ -389,7 +389,7 @@ export class AnalyzeAttributionTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof analyzeAttributionInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { conversionId, lookbackDays = 30, model = "linear" } = input;
 
     const where: Record<string, any> = { workspaceId: context.workspaceId };
