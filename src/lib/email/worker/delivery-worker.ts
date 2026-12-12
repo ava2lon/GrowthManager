@@ -5,6 +5,15 @@ import {getEmailProvider, ResendProvider, SendEmailInput, isRetryable} from "@/l
 import type { EmailProviderCredentials } from "@/lib/email/providers";
 import {nanoid} from "nanoid";
 
+function parseEmailProviderCredentials(value: unknown): EmailProviderCredentials {
+  if (typeof value !== "object" || value === null || Array.isArray(value) ||
+      typeof (value as Record<string, unknown>).apiKey !== "string" ||
+      !(value as Record<string, string>).apiKey.trim()) {
+    throw new Error("The connected email provider credentials are invalid or missing an API key.");
+  }
+  return value as EmailProviderCredentials;
+}
+
 const BATCH_SIZE = 50;
 const MAX_RETRIES = 3;
 const BASE_RETRY_DELAY_MS = 60_000; // 1 minute
@@ -285,11 +294,11 @@ export async function processDeliveryQueue(): Promise<{
       continue;
     }
 
-    const credentials = decryptIntegrationCredentials(
+    const credentials = parseEmailProviderCredentials(decryptIntegrationCredentials(
       integration.credentialsEncrypted,
       workspaceId,
       integration.id
-    );
+    ));
 
     const provider = getEmailProvider("resend");
     if (!provider) continue;
