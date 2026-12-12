@@ -218,7 +218,6 @@ export async function PATCH(
     });
 
     if (property instanceof Response) return property;
-    if (property === "NOT_FOUND") return apiErrorResponse("NOT_FOUND", "SEO property not found.", 404, requestId);
 
     return NextResponse.json(
       {data: {...property, createdAt: property.createdAt.toISOString(), updatedAt: property.updatedAt.toISOString()}, request_id: requestId},
