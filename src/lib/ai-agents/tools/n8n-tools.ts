@@ -184,7 +184,6 @@ export class TriggerN8nWorkflowTool extends BaseTool {
         workflowId,
         status: "PENDING",
         mode: "trigger",
-        triggeredBy: "AGENT",
         syncedAt: new Date(),
       },
     });
@@ -232,7 +231,6 @@ export class TriggerN8nWorkflowTool extends BaseTool {
       data: {
         status: "SUCCESS",
         stoppedAt: new Date(),
-        outputData: JSON.stringify(mockOutput),
       },
     });
 
@@ -311,7 +309,7 @@ export class GetN8nExecutionStatusTool extends BaseTool {
       startedAt: execution.startedAt?.toISOString(),
       finishedAt: execution.stoppedAt?.toISOString(),
       inputData: null,
-      outputData: execution.outputData ? JSON.parse(execution.outputData as string) : null,
+      outputData: null,
       error: null,
       nodesExecuted: 0,
       durationMs: execution.startedAt && execution.stoppedAt
