@@ -281,7 +281,7 @@ export class UpdateContactTool extends BaseTool<InferJsonSchema<typeof updateCon
         ...(updates.company !== undefined ? { companyName: updates.company } : {}),
         ...(updates.title !== undefined ? { jobTitle: updates.title } : {}),
         ...(updates.status !== undefined ? { status: updates.status } : {}),
-        ...(updates.tags !== undefined ? { tags: updates.tags } : {}),
+        ...(updates.tags !== undefined ? { tags: { deleteMany: {}, create: updates.tags.map((name) => ({ tag: { connectOrCreate: { where: { workspaceId_name: { workspaceId: context.workspaceId, name } }, create: { workspaceId: context.workspaceId, name } } } })) } : {}),
         ...(updates.customFields !== undefined ? { customFields: updates.customFields } : {}),
         updatedBy: { connect: { id: context.userId } },
       },
@@ -618,7 +618,10 @@ export class RecordActivityTool extends BaseTool<InferJsonSchema<typeof recordAc
 
   protected async run(input: InferJsonSchema<typeof recordActivityInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { type, subject, body, leadId } = input;
-    
+
+    const lead = await db.lead.findFirst({ where: { id: leadId, workspaceId: context.workspaceId }, select: { id: true } });
+    if (!lead) throw new Error(`Lead not found: ${leadId}`);
+
     const activity = await db.leadActivity.create({
       data: {
         workspaceId: context.workspaceId,
