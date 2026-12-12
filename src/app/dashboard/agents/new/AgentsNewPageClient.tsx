@@ -298,7 +298,7 @@ export default function AgentsNewPageClient({ workspaceId }: { workspaceId: stri
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Cron Expression</label>
               <input type="text" value={formData.scheduleCron} onChange={e => handleChange("scheduleCron", e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none font-mono" placeholder="0 9 * * 1-5" />
-              <p className="mt-1 text-xs text-slate-500">Standard cron format (e.g., \"0 9 * * 1-5\" for 9 AM weekdays)</p>
+              <p className="mt-1 text-xs text-slate-500">Standard cron format (e.g., &quot;0 9 * * 1-5&quot; for 9 AM weekdays)</p>
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Timezone</label>
