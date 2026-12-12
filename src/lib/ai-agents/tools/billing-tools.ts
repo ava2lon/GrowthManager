@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const getSubscriptionInfoInputSchema = {
   type: "object" as const,
@@ -69,7 +69,7 @@ export class GetSubscriptionInfoTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { subscriptionId } = input;
     
     const where: any = { workspaceId: context.workspaceId };
@@ -214,7 +214,7 @@ export class GetUsageInformationTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { startDate, endDate, metric = "all" } = input;
     
     const start = startDate ? new Date(startDate) : new Date(new Date().setDate(1));
@@ -279,7 +279,7 @@ export class GetUsageInformationTool extends BaseTool {
   }
 }
 
-export function registerBillingTools(registry: any) {
+export function registerBillingTools(registry: ToolRegistry) {
   registry.register(new GetSubscriptionInfoTool());
   registry.register(new GetUsageInformationTool());
 }
