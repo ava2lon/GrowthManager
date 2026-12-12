@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 export type InferJsonSchema<S> =
@@ -14,6 +15,42 @@ export type InferJsonSchema<S> =
   S extends { type: "object"; properties: infer P }
     ? { [K in keyof P]?: InferJsonSchema<P[K]> } :
   S extends { type: "object" } ? Record<string, unknown> : unknown;
+
+
+export function toPrismaJsonObject(value: Record<string, unknown>): Prisma.InputJsonObject {
+  const normalize = (entry: unknown): Prisma.InputJsonValue | null => {
+    if (entry === null) return null;
+    if (typeof entry === "string" || typeof entry === "boolean") return entry;
+    if (typeof entry === "number") {
+      if (!Number.isFinite(entry)) throw new TypeError("JSON numbers must be finite");
+      return entry;
+    }
+    if (Array.isArray(entry)) {
+      return entry.map((item) => {
+        if (item === undefined) throw new TypeError("JSON arrays cannot contain undefined values");
+        return normalize(item);
+      }) as Prisma.InputJsonArray;
+    }
+    if (typeof entry === "object") {
+      const prototype = Object.getPrototypeOf(entry);
+      if (prototype !== Object.prototype && prototype !== null) {
+        throw new TypeError("Only plain objects can be stored as JSON");
+      }
+      const result: Prisma.InputJsonObject = {};
+      for (const [key, item] of Object.entries(entry as Record<string, unknown>)) {
+        if (item !== undefined) result[key] = normalize(item);
+      }
+      return result;
+    }
+    throw new TypeError("Value contains a non-JSON data type");
+  };
+
+  const normalized = normalize(value);
+  if (normalized === null || Array.isArray(normalized) || typeof normalized !== "object") {
+    throw new TypeError("Expected a JSON object");
+  }
+  return normalized;
+}
 
 export interface ToolSchema {
   type: "object";
