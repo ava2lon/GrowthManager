@@ -397,7 +397,7 @@ export class GetLeadsTool extends BaseTool<InferJsonSchema<typeof getLeadsInputS
     
     const where: Prisma.LeadWhereInput = { workspaceId: context.workspaceId, isDeleted: false };
     
-    if (status) where.leads = { some: { status: status as Prisma.EnumLeadStatusFilter["equals"] } };
+    if (status) where.status = status as Prisma.LeadStatus;
     if (sourceId) where.sourceId = sourceId;
     if (assignedTo) where.assignedToId = assignedTo;
 
