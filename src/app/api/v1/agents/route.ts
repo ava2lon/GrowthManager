@@ -106,6 +106,7 @@ async function readBoundedBody(request: Request, maxBytes: number) {
 
 async function getAgentWorkspaceContext() {
   const context = await getWorkspaceContextForApi();
+  if (!context) return null;
   if (!hasMinimumWorkspaceRole(context.membership.role, "MEMBER")) return null;
   return context;
 }
