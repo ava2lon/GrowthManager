@@ -288,7 +288,7 @@ export async function generateAttributionReport(
   const results = await db.attributionResult.findMany({
     where: {
       workspaceId,
-      model: model as Prisma.AttributionModel,
+      model,
       computedAt: { gte: from, lte: to },
     },
     select: {
@@ -572,7 +572,7 @@ export async function createReportExport(
       reportType,
       format,
       status: "PENDING",
-      config: config as Prisma.InputJsonValue,
+      config: JSON.parse(JSON.stringify(config)) as Prisma.InputJsonValue,
       requestedById,
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
     },
@@ -585,7 +585,7 @@ export async function createReportExport(
 export async function processReportExport(exportId: string): Promise<void> {
   const exportRecord = await db.reportExport.findUnique({
     where: { id: exportId },
-    select: { id: true, workspaceId: true, reportType: true, format: true, config: true },
+    select: { id: true, workspaceId: true, reportType: true, format: true, config: true, status: true },
   });
 
   if (!exportRecord || exportRecord.status !== "PENDING") return;
@@ -596,7 +596,7 @@ export async function processReportExport(exportId: string): Promise<void> {
   });
 
   try {
-    const config = exportRecord.config as ReportConfig;
+    const config = exportRecord.config as unknown as ReportConfig;
     const reportData = await generateReport(exportRecord.workspaceId, config);
 
     let content: string;
