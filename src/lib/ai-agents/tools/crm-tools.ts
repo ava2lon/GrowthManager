@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 import { z } from "zod";
 
 const searchContactsInputSchema = {
@@ -65,7 +65,7 @@ export class SearchContactsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { query, limit = 20, offset = 0, tags, status } = input;
     
     const where: any = { workspaceId: context.workspaceId };
@@ -174,7 +174,7 @@ export class CreateContactTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const idempotencyKey = this.generateIdempotencyKey(context, input);
     
     const existing = await db.contact.findFirst({
@@ -253,7 +253,7 @@ export class UpdateContactTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { contactId, ...updates } = input;
     
     const contact = await db.contact.findFirst({
@@ -363,7 +363,7 @@ export class GetLeadsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { status, sourceId, assignedTo, limit = 20, offset = 0 } = input;
     
     const where: any = { workspaceId: context.workspaceId };
@@ -434,7 +434,7 @@ export class UpdateLeadStatusTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { leadId, status, notes } = input;
     
     const lead = await db.lead.findFirst({
@@ -530,7 +530,7 @@ export class CreateTaskTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { title, description, priority = "MEDIUM", dueDate, contactId, leadId, dealId, assignedTo } = input;
     
     const task = await db.cRMTask.create({
@@ -610,7 +610,7 @@ export class RecordActivityTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { type, title, description, leadId } = input;
     
     const activity = await db.leadActivity.create({
@@ -640,7 +640,7 @@ export class RecordActivityTool extends BaseTool {
   }
 }
 
-export function registerCRMTools(registry: any) {
+export function registerCRMTools(registry: ToolRegistry) {
   registry.register(new SearchContactsTool());
   registry.register(new CreateContactTool());
   registry.register(new UpdateContactTool());
