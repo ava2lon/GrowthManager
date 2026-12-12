@@ -77,7 +77,7 @@ export async function GET(
         take: limit,
         include: {
           steps: { orderBy: { stepNumber: "asc" } },
-          _count: { select: { toolExecutions: true, approvals: true } },
+          _count: { select: { toolExecutions: true, approvals: true, steps: true } },
         },
       }),
       db.aIAgentExecution.count({ where }),
