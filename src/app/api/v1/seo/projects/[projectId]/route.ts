@@ -158,7 +158,7 @@ export async function PATCH(
       });
 
       if (!existing) {
-        throw new Error("NOT_FOUND");
+        return "NOT_FOUND";
       }
 
       const updated = await tx.sEOProject.update({
@@ -189,10 +189,6 @@ export async function PATCH(
 
       return updated;
     });
-
-    if (project === "NOT_FOUND") {
-      return apiErrorResponse("NOT_FOUND", "SEO project not found.", 404, requestId);
-    }
 
     return NextResponse.json(
       {data: {...project, createdAt: project.createdAt.toISOString(), updatedAt: project.updatedAt.toISOString()}, request_id: requestId},
@@ -259,7 +255,7 @@ export async function DELETE(
       });
 
       if (!existing) {
-        throw new Error("NOT_FOUND");
+        return "NOT_FOUND";
       }
 
       // Check for dependent records
@@ -296,6 +292,7 @@ export async function DELETE(
       {headers: {"Cache-Control": "no-store", "X-Request-Id": requestId}}
     );
   } catch (e) {
+    if (e instanceof Error && e.message === "NOT_FOUND") return apiErrorResponse("NOT_FOUND", "SEO project not found.", 404, requestId);
     if (idempotencyRecordId && idempotencyWorkspaceId) {
       try {
         await releaseApiIdempotencyClaim({recordId: idempotencyRecordId, workspaceId: idempotencyWorkspaceId, leaseToken: idempotencyLeaseToken!});
