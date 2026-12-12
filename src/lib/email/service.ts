@@ -624,7 +624,7 @@ export async function processEmailWebhook(workspaceId: string, integrationId: st
       email: email.toLowerCase(),
       messageId,
       timestamp,
-      rawPayload: rawPayload as any,
+      rawPayload: rawPayload as Prisma.InputJsonValue,
       processedAt: new Date(),
     },
   });
@@ -646,7 +646,7 @@ export async function processEmailWebhook(workspaceId: string, integrationId: st
   if (!delivery) return;
 
   const provider = getEmailProvider("resend")!;
-  const newStatus = provider.getDeliveryStatus({eventType, email, messageId, timestamp, rawPayload, providerSpecific: {}} as any);
+  const newStatus = provider.getDeliveryStatus({eventType, email, messageId, timestamp, rawPayload, providerSpecific: {}});
 
   if (!newStatus) return;
 
