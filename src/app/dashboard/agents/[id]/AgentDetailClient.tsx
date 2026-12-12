@@ -206,9 +206,9 @@ function OverviewTab({ agent }: { agent: AgentDetail }) {
           <h3 className="text-lg font-semibold text-slate-900">Budget Limits</h3>
           <dl className="space-y-3 text-sm">
             <div className="flex justify-between"><dt className="text-slate-500">Monthly Tokens</dt><dd className="font-medium text-slate-900">{agent.monthlyTokenBudget?.toLocaleString() || "Unlimited"}</dd></div>
-            <div className="flex justify-between"><dt className="text-slate-500">Monthly Cost</dt><dd className="font-medium text-slate-900">${agent.monthlyCostBudgetUsd || "Unlimited"}</dd></div>
+            <div className="flex justify-between"><dt className="text-slate-500">Monthly Cost</dt><dd className="font-medium text-slate-900">${agent.monthlyCostBudgetUsd?.toString() || "Unlimited"}</dd></div>
             <div className="flex justify-between"><dt className="text-slate-500">Daily Tokens</dt><dd className="font-medium text-slate-900">{agent.dailyTokenBudget?.toLocaleString() || "Unlimited"}</dd></div>
-            <div className="flex justify-between"><dt className="text-slate-500">Daily Cost</dt><dd className="font-medium text-slate-900">${agent.dailyCostBudgetUsd || "Unlimited"}</dd></div>
+            <div className="flex justify-between"><dt className="text-slate-500">Daily Cost</dt><dd className="font-medium text-slate-900">${agent.dailyCostBudgetUsd?.toString() || "Unlimited"}</dd></div>
           </dl>
         </div>
       </div>
@@ -275,9 +275,9 @@ function ExecutionsTab({ agent }: { agent: AgentDetail }) {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-sm text-slate-500">{execution.totalTokens?.toLocaleString() || 0}</td>
-                  <td className="px-4 py-3 text-sm text-slate-500">${Number(execution.totalCostUsd || 0).toFixed(4)}</td>
-                  <td className="px-4 py-3 text-sm text-slate-500">{execution.durationMs ? `${execution.durationMs}ms` : "-"}</td>
-                  <td className="px-4 py-3 text-sm text-slate-500">{new Date(execution.startedAt || execution.createdAt).toLocaleString()}</td>
+                  <td className="px-4 py-3 text-sm text-slate-500">${Number(execution.actualCostUsd || 0).toFixed(4)}</td>
+                  <td className="px-4 py-3 text-sm text-slate-500">{execution.completedAt ? `${Math.max(0, execution.completedAt.getTime() - execution.startedAt.getTime())}ms` : "-"}</td>
+                  <td className="px-4 py-3 text-sm text-slate-500">{new Date(execution.startedAt).toLocaleString()}</td>
                   <td className="px-4 py-3 text-right pr-4">
                     <Link href={`/dashboard/agents/${agent.id}/executions/${execution.id}`} className="text-sm font-medium text-indigo-600 hover:text-indigo-700">View</Link>
                   </td>
