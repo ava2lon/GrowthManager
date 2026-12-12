@@ -304,11 +304,11 @@ export class AnthropicProvider extends BaseModelProvider {
 
     const data = await response.json() as AnthropicMessageResponse;
     const content = data.content.filter((item) => item.type === "text").map((item) => item.text ?? "").join("");
-    const toolCalls: ProviderToolCall[] = data.content.filter((item) => item.type === "tool_use" && typeof item.id === "string" && typeof item.name === "string").map((item) => ({
-      id: item.id,
-      type: "function" as const,
-      function: { name: item.name, arguments: JSON.stringify(item.input) },
-    }));
+    const toolCalls: ProviderToolCall[] = data.content.flatMap((item): ProviderToolCall[] =>
+      item.type === "tool_use" && typeof item.id === "string" && typeof item.name === "string"
+        ? [{ id: item.id, type: "function", function: { name: item.name, arguments: JSON.stringify(item.input) } }]
+        : []
+    );
 
     return {
       content,
