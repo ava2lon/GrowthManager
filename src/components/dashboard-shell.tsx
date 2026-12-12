@@ -68,9 +68,9 @@ export function DashboardShell({children,user,workspaceName,workspaceRole,worksp
   },[mobileNavOpen]);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-dvh bg-slate-50">
       {mobileNavOpen&&<button type="button" aria-label="Close navigation menu" className="fixed inset-0 z-40 bg-slate-950/50 lg:hidden" onClick={closeMobileNav}/>}
-      <aside id="dashboard-sidebar" aria-label="Main navigation" role={mobileNavOpen?"dialog":undefined} aria-modal={mobileNavOpen||undefined} aria-labelledby="dashboard-sidebar-title" className={cn("fixed inset-y-0 left-0 z-50 w-[280px] flex-col border-r border-slate-200 bg-white shadow-xl lg:z-30 lg:w-[250px] lg:shadow-none",mobileNavOpen?"flex":"hidden","lg:flex")}>
+      <aside id="dashboard-sidebar" aria-label="Main navigation" role={mobileNavOpen?"dialog":undefined} aria-modal={mobileNavOpen||undefined} aria-labelledby="dashboard-sidebar-title" className={cn("fixed inset-y-0 left-0 z-50 w-[min(280px,calc(100vw-2rem))] flex-col border-r border-slate-200 bg-white shadow-xl lg:z-30 lg:w-[250px] lg:shadow-none",mobileNavOpen?"flex":"hidden","lg:flex")}>
         <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-slate-100 px-6">
           <h2 id="dashboard-sidebar-title" className="sr-only">Main navigation</h2>
           <BrandMark/>
@@ -92,14 +92,14 @@ export function DashboardShell({children,user,workspaceName,workspaceRole,worksp
         </div>
       </aside>
       <div className="lg:pl-[250px]">
-        <header className="flex min-h-[76px] items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 sm:px-6">
+        <header className="flex min-h-[76px] items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:gap-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button type="button" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 lg:hidden" ref={menuButtonRef} aria-label="Open navigation menu" aria-controls="dashboard-sidebar" aria-expanded={mobileNavOpen} onClick={()=>setMobileNavOpen(true)}><Menu size={20}/></button>
             <div className="min-w-0"><p className="text-xs text-slate-400">GrowthManager / Workspace</p><p className="truncate text-sm font-semibold">{workspaceName}</p></div>
           </div>
           <span className="hidden rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-500 sm:inline-flex">{workspaceRole.toLowerCase()}</span>
         </header>
-        <main className="mx-auto max-w-[1440px] p-4 sm:p-8">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-[1440px] p-3 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );
