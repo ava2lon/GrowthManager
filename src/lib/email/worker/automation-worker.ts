@@ -12,6 +12,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function parseEmailProviderCredentials(value: unknown): EmailProviderCredentials {
+  if (!isRecord(value) || typeof value.apiKey !== "string" || value.apiKey.trim().length === 0) {
+    throw new Error("The connected email provider credentials are invalid or missing an API key.");
+  }
+  return value as EmailProviderCredentials;
+}
+
 function isStringRecord(value: unknown): value is Record<string, string> {
   return typeof value === "object" && value !== null && !Array.isArray(value) &&
     Object.values(value).every((entry) => typeof entry === "string");
@@ -322,7 +329,7 @@ export async function processAutomationExecutions(): Promise<{
       continue;
     }
 
-    const credentials = decryptIntegrationCredentials(integration.credentialsEncrypted, workspaceId, integration.id);
+    const credentials = parseEmailProviderCredentials(decryptIntegrationCredentials(integration.credentialsEncrypted, workspaceId, integration.id));
     const provider = getEmailProvider("resend");
     if (!provider) {
       await db.emailAutomationExecution.update({
