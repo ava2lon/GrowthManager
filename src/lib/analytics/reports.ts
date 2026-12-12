@@ -288,7 +288,7 @@ export async function generateAttributionReport(
   const results = await db.attributionResult.findMany({
     where: {
       workspaceId,
-      model,
+      model: model as AttributionModel,
       computedAt: { gte: from, lte: to },
     },
     select: {
