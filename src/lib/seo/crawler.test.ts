@@ -88,14 +88,14 @@ describe("SEOCrawler", () => {
     const crawler = new SEOCrawler("https://example.com");
     
     // Test URL normalization - access private method via bracket notation
-    expect((crawler as any).normalizeUrl("https://example.com/path?b=2&a=1#fragment")).toBe("https://example.com/path?a=1&b=2");
+    expect((crawler as unknown as {normalizeUrl(url: string): string}).normalizeUrl("https://example.com/path?b=2&a=1#fragment")).toBe("https://example.com/path?a=1&b=2");
     expect((crawler as any).normalizeUrl("https://example.com/")).toBe("https://example.com/");
   });
 
   it("should validate crawl targets - default (no subdomains)", () => {
     const crawler = new SEOCrawler("https://example.com");
     
-    expect((crawler as any).isValidCrawlTarget("https://example.com/page")).toBe(true);
+    expect((crawler as unknown as {isValidCrawlTarget(url: string): boolean}).isValidCrawlTarget("https://example.com/page")).toBe(true);
     // Subdomain should NOT be allowed by default
     expect((crawler as any).isValidCrawlTarget("https://sub.example.com/page")).toBe(false);
     expect((crawler as any).isValidCrawlTarget("https://other.com/page")).toBe(false);
