@@ -270,7 +270,7 @@ const generateReportInputSchema = {
     format: { type: "string", enum: ["CSV", "JSON"] },
     scheduledCron: { type: "string" },
   },
-  required: [],
+  required: ["reportType", "name"],
   additionalProperties: false,
 } as const;
 
