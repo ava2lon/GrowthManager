@@ -164,7 +164,7 @@ export class ToolRegistry {
     return Array.from(names).map(n => this.tools.get(n)!).filter(Boolean);
   }
 
-  getEnabledForAgent(enabledToolNames: string[]): BaseTool[] {
+  getEnabledForAgent(enabledToolNames: string[]): RegisteredTool[] {
     return enabledToolNames
       .map(name => this.tools.get(name))
       .filter((t): t is RegisteredTool => t !== undefined && t.definition.isEnabled !== false && t.definition.availableForAgents !== false);
