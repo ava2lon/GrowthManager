@@ -169,7 +169,7 @@ export async function PATCH(
       });
 
       if (!existing) {
-        return "NOT_FOUND";
+        throw new Error("NOT_FOUND");
       }
 
       // Normalize domain if provided
@@ -285,7 +285,7 @@ export async function DELETE(
       });
 
       if (!existing) {
-        return "NOT_FOUND";
+        throw new Error("NOT_FOUND");
       }
 
       await tx.sEOProperty.delete({where: {id: propertyId}});
