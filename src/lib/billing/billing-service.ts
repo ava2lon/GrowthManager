@@ -654,7 +654,7 @@ export async function recordUsage(input: UsageRecordInput): Promise<{success: bo
       data: {
         workspaceId: input.workspaceId,
         subscriptionId: subscription?.id,
-        metric: input.metric as any,
+        metric: input.metric as Prisma.UsageRecordCreateInput["metric"],
         quantity: input.quantity ?? 1,
         idempotencyKey: input.idempotencyKey,
         referenceId: input.referenceId,
@@ -722,7 +722,7 @@ export async function checkEntitlement(
   const usage = await db.usageRecord.aggregate({
     where: {
       workspaceId,
-      metric: feature.toUpperCase().replace(/_/g, "_") as any,
+      metric: feature.toUpperCase().replace(/_/g, "_") as Prisma.UsageRecordWhereInput["metric"],
       periodStart,
       periodEnd,
     },
