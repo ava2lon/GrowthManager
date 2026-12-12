@@ -296,7 +296,7 @@ function ExecutionsTab({ agent }: { agent: AgentDetail }) {
   );
 }
 
-function ToolsTab({ agent }: { agent: any }) {
+function ToolsTab({ agent }: { agent: AgentDetail }) {
   return (
     <div className="space-y-4">
       <h3 className="text-lg font-semibold text-slate-900">Available Tools</h3>
