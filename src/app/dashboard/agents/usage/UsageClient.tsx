@@ -11,7 +11,6 @@ const usageDataSchema = z.object({
     id: z.string(),
     periodStart: z.string(),
     periodEnd: z.string(),
-    periodType: z.string(),
     executionCount: z.number(),
     successCount: z.number(),
     failureCount: z.number(),
