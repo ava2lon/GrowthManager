@@ -6,6 +6,7 @@ import { hasMinimumWorkspaceRole } from "@/lib/workspace-access";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { jsonObjectSchema } from "@/lib/ai-agents/validation";
 
 export const runtime = "nodejs";
@@ -58,7 +59,7 @@ export async function GET(request: Request) {
 
     const { agentId, periodType, periodStart, periodEnd, page, limit, sortBy, sortOrder } = query.data;
 
-    const where: any = { workspaceId };
+    const where: Prisma.AIAgentUsageWhereInput = { workspaceId };
     if (agentId) where.agentId = agentId;
     if (periodType) where.periodType = periodType;
     if (periodStart || periodEnd) {
