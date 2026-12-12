@@ -164,7 +164,7 @@ export class StripeProvider {
       last4: pm.card?.last4,
       expMonth: pm.card?.exp_month ?? undefined,
       expYear: pm.card?.exp_year ?? undefined,
-      metadata: pm.metadata,
+      metadata: pm.metadata ?? undefined,
     }));
   }
 
@@ -288,19 +288,15 @@ export class StripeProvider {
     updates: {priceId?: string; quantity?: number; metadata?: Record<string, unknown>},
   ): Promise<ProviderSubscription> {
     const updateParams: Stripe.SubscriptionUpdateParams = {};
-    
-    if (updates.priceId) {
+    if (updates.priceId || updates.quantity !== undefined) {
       const subscription = await this.stripe.subscriptions.retrieve(subscriptionId);
-      if (subscription.items.data[0]) {
-        updateParams.items = [{
-          id: subscription.items.data[0].id,
-          price: updates.priceId,
-        }];
-      }
-    }
-    
-    if (updates.quantity) {
-      updateParams.quantity = updates.quantity;
+      const item = subscription.items.data[0];
+      if (!item) throw new Error("Stripe subscription has no billable item");
+      updateParams.items = [{
+        id: item.id,
+        ...(updates.priceId ? { price: updates.priceId } : {}),
+        ...(updates.quantity !== undefined ? { quantity: updates.quantity } : {}),
+      }];
     }
     
     if (updates.metadata) {
@@ -326,7 +322,7 @@ export class StripeProvider {
       cancelAtPeriodEnd: sub.cancel_at_period_end,
       canceledAt: sub.canceled_at ? new Date(sub.canceled_at * 1000) : undefined,
       endedAt: sub.ended_at ? new Date(sub.ended_at * 1000) : undefined,
-      quantity: sub.quantity ?? 1,
+      quantity: item?.quantity ?? 1,
       priceId: price?.id ?? "",
       metadata: sub.metadata,
     };
@@ -421,7 +417,7 @@ export class StripeProvider {
       paidAt: inv.status === "paid" ? new Date() : undefined,
       hostedInvoiceUrl: inv.hosted_invoice_url ?? undefined,
       invoicePdf: inv.invoice_pdf ?? undefined,
-      metadata: inv.metadata,
+      metadata: inv.metadata ?? undefined,
     };
   }
 
