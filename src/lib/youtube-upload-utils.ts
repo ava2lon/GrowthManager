@@ -48,7 +48,7 @@ export function validateYouTubeMetadata(value: unknown, fallbackTitle: string): 
   const defaultLanguage = typeof raw.defaultLanguage === "string" ? raw.defaultLanguage : undefined;
   const defaultAudioLanguage = typeof raw.defaultAudioLanguage === "string" ? raw.defaultAudioLanguage : undefined;
   const embeddable = typeof raw.embeddable === "boolean" ? raw.embeddable : undefined;
-  const license = raw.license === "creativeCommon" ? "creativeCommon" : "youtube";
+  const license = raw.license === "creativeCommon" || raw.license === "youtube" ? raw.license : undefined;
   const publicStatsViewable = typeof raw.publicStatsViewable === "boolean" ? raw.publicStatsViewable : undefined;
   const madeForKids = typeof raw.madeForKids === "boolean" ? raw.madeForKids : undefined;
   return {
