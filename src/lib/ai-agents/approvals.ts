@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { v4 as uuidv4 } from "uuid";
 import crypto from "crypto";
+import type { AIAgentApproval, Prisma } from "@prisma/client";
 
 export interface ApprovalRequest {
   workspaceId: string;
@@ -11,11 +12,11 @@ export interface ApprovalRequest {
   title: string;
   description: string;
   actionType: string;
-  actionPayload: Record<string, any>;
+  actionPayload: Prisma.InputJsonObject;
   assignedTo?: string[];
   assignedRoles?: string[];
   expiresAt?: Date;
-  metadata?: Record<string, any>;
+  metadata?: Prisma.InputJsonObject;
 }
 
 export interface ApprovalDecision {
@@ -54,7 +55,7 @@ export class ApprovalService {
     await db.activityLog.create({
       data: {
         workspaceId: request.workspaceId,
-        userId: request.metadata?.requestedBy || "system",
+        userId: typeof request.metadata?.requestedBy === "string" ? request.metadata.requestedBy : "system",
         action: "approval.requested",
         entityType: "AIAgentApproval",
         entityId: approval.id,
@@ -81,7 +82,7 @@ export class ApprovalService {
   }
 
   static async getPendingApprovals(workspaceId: string, userId?: string, roles?: string[]) {
-    const where: any = {
+    const where: Prisma.AIAgentApprovalWhereInput = {
       workspaceId,
       status: "PENDING",
       OR: [
@@ -171,7 +172,7 @@ export class ApprovalService {
     return true;
   }
 
-  private static async resumeExecutionAfterApproval(approval: any): Promise<void> {
+  private static async resumeExecutionAfterApproval(approval: AIAgentApproval): Promise<void> {
     // Update the execution step to continue
     if (approval.stepId) {
       await db.aIAgentExecutionStep.update({
@@ -231,7 +232,7 @@ export class ApprovalService {
     return result.count;
   }
 
-  static async validateApprovalPayload(approvalId: string, payload: Record<string, any>): Promise<boolean> {
+  static async validateApprovalPayload(approvalId: string, payload: Prisma.InputJsonObject): Promise<boolean> {
     const approval = await db.aIAgentApproval.findUnique({
       where: { id: approvalId },
     });
@@ -252,7 +253,7 @@ export function createApprovalRequest(
   agentId: string,
   executionId: string,
   toolName: string,
-  toolInput: Record<string, any>,
+  toolInput: Prisma.InputJsonObject,
   toolDescription: string,
   requiresApproval: boolean,
   assignedRoles: string[] = ["ADMIN", "OWNER"]
