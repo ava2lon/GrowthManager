@@ -1,0 +1,62 @@
+name: Export Prisma schema drift SQL
+
+on:
+  push:
+    branches: [fix/build-lint-blockers-round2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: growthmanager_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d growthmanager_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_ci
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_ci
+      SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_shadow_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --include=optional --no-audit --no-fund
+      - name: Create disposable shadow database
+        run: createdb --host=localhost --username=postgres growthmanager_shadow_ci
+        env:
+          PGPASSWORD: postgres
+      - name: Generate schema reconciliation SQL
+        run: |
+          set -euo pipefail
+          npx prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url "$SHADOW_DATABASE_URL" \
+            --script > schema-reconciliation.sql
+          test -s schema-reconciliation.sql
+          echo "Generated SQL lines: $(wc -l < schema-reconciliation.sql)"
+          echo "SQL statements: $(grep -Ec '^(CREATE|ALTER|DROP|COMMENT|DO|CREATE UNIQUE)' schema-reconciliation.sql || true)"
+          sed -n '1,100p' schema-reconciliation.sql
+      - name: Upload reconciliation SQL for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema-reconciliation-sql
+          path: schema-reconciliation.sql
+          if-no-files-found: error
+          retention-days: 3
