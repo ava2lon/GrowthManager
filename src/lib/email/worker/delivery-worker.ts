@@ -2,6 +2,7 @@ import "server-only";
 import {db} from "@/lib/db";
 import {decryptIntegrationCredentials} from "@/lib/integration-crypto";
 import {getEmailProvider, ResendProvider, SendEmailInput, isRetryable} from "@/lib/email/providers";
+import type { EmailProviderCredentials } from "@/lib/email/providers";
 import {nanoid} from "nanoid";
 
 const BATCH_SIZE = 50;
@@ -107,12 +108,12 @@ async function claimDelivery(workspaceId: string, deliveryId: string, now: Date)
 async function processDelivery(
   delivery: DeliveryJob,
   provider: ResendProvider,
-  credentials: Record<string, unknown>
+  credentials: EmailProviderCredentials
 ): Promise<{success: boolean; messageId?: string; error?: string; retryable: boolean}> {
   try {
     const input: SendEmailInput = {
       to: delivery.contact.email,
-      from: credentials.fromEmail as string,
+      from: credentials.fromEmail ?? delivery.campaign.fromEmail,
       fromName: (credentials.fromName as string) || delivery.campaign.fromName,
       replyTo: delivery.campaign.replyToEmail || undefined,
       subject: delivery.campaign.subject,
