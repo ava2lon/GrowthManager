@@ -40,7 +40,7 @@ export default function SettingsClient({ workspaceId, canManage }: SettingsClien
     auditLogging: true,
   });
 
-  const handleChange = (field: string, value: any) => {
+  const handleChange = <K extends keyof typeof settings>(field: K, value: (typeof settings)[K]) => {
     setSettings(prev => ({ ...prev, [field]: value }));
     setError("");
   };
