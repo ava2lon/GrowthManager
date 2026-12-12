@@ -86,7 +86,7 @@ export async function GET(
     const {provider} = await params;
     const providerResult = z.enum(["PAYSTACK", "FLUTTERWAVE", "STRIPE"]).safeParse(provider.toUpperCase());
 
-    if (!["PAYSTACK", "FLUTTERWAVE", "STRIPE"].includes(providerUpper)) {
+    if (!providerResult.success) {
       return apiErrorResponse("NOT_FOUND", "Unknown provider.", 404, requestId);
     }
 
