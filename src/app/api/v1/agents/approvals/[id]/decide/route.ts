@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
+
+function toJsonInput(value: unknown): Prisma.InputJsonValue | undefined {
+  if (value === null || value === undefined) return undefined;
+  const serialized = JSON.stringify(value);
+  return serialized === undefined ? undefined : JSON.parse(serialized) as Prisma.InputJsonValue;
+}
 import { db } from "@/lib/db";
 import { apiErrorResponse, createRequestId, internalApiErrorResponse } from "@/lib/api-response";
 import { requireWorkspaceContext } from "@/lib/workspace";
@@ -156,7 +162,7 @@ export async function POST(
             where: { id: execution.id },
             data: {
               status: finalStatus,
-              output: result.finalOutput,
+              output: toJsonInput(result.finalOutput),
               errorMessage: result.error,
               errorCode: result.errorCode,
               totalTokens: result.totalTokens.total,
@@ -170,15 +176,15 @@ export async function POST(
                 type: s.type,
                 name: s.name,
                 status: s.status,
-                input: s.input,
-                output: s.output,
-                error: s.error,
+                input: toJsonInput(s.input) ?? {},
+                output: toJsonInput(s.output),
+                errorMessage: s.error,
                 errorCode: s.errorCode,
                 durationMs: s.durationMs,
                 promptTokens: s.tokens?.prompt || 0,
                 completionTokens: s.tokens?.completion || 0,
                 totalTokens: s.tokens?.total || 0,
-                costUsd: s.cost || 0,
+                estimatedCostUsd: s.cost || 0,
               })) }},
             },
           });
