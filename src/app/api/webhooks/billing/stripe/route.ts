@@ -58,7 +58,9 @@ export async function POST(request: Request) {
     return NextResponse.json({error: "Invalid payload"}, {status: 400});
   }
 
-  const payloadRecord = asRecord(payload);\n  const payloadData = asRecord(payloadRecord.data);\n  const eventType = asString(payloadRecord.type);
+  const payloadRecord = asRecord(payload);
+  const payloadData = asRecord(payloadRecord.data);
+  const eventType = asString(payloadRecord.type);
   if (!eventType || typeof eventType !== "string") {
     return NextResponse.json({error: "Invalid event"}, {status: 400});
   }
