@@ -1,5 +1,5 @@
 import "server-only";
-import { Prisma } from "@prisma/client";
+import { LeadStatus, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 import { z } from "zod";
@@ -397,7 +397,7 @@ export class GetLeadsTool extends BaseTool<InferJsonSchema<typeof getLeadsInputS
     
     const where: Prisma.LeadWhereInput = { workspaceId: context.workspaceId, isDeleted: false };
     
-    if (status) where.status = status as Prisma.LeadStatus;
+    if (status) where.status = status as LeadStatus;
     if (sourceId) where.sourceId = sourceId;
     if (assignedTo) where.assignedToId = assignedTo;
 
