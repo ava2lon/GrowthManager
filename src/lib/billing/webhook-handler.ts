@@ -53,7 +53,7 @@ function toPrismaJsonValue(value: unknown): Prisma.InputJsonValue {
   const serialized = JSON.stringify(value);
   if (serialized === undefined) return {};
   const parsed: unknown = JSON.parse(serialized);
-  return parsed === null ? Prisma.JsonNull : parsed as Prisma.InputJsonValue;
+  return parsed === null ? {} : parsed as Prisma.InputJsonValue;
 }
 interface ProcessedWebhookResult {
   success: boolean;
@@ -409,7 +409,6 @@ async function handlePaystackPaymentSuccess(
         customerId: ((await db.billingCustomer.findFirst({ where: { workspaceId, providerCustomerId: customerCode } }))?.id) as string,
         provider: "PAYSTACK",
         providerTransactionId: reference,
-        customerId: "",
         type: "CHARGE",
         status: "SUCCESS",
         amountCents: Number(readNumber(eventData, "amount")) || 0,
@@ -490,8 +489,7 @@ async function handlePaystackPaymentFailed(
         customerId: ((await db.billingCustomer.findFirst({ where: { workspaceId, providerCustomerId: customerCode } }))?.id) as string,
         provider: "PAYSTACK",
         providerTransactionId: reference,
-        customerId: "",
-        type: "CHARGE",
+          type: "CHARGE",
         status: "FAILED",
         amountCents: Number(readNumber(eventData, "amount")) || 0,
         currency: (readString(eventData, "currency")) || "USD",
