@@ -96,6 +96,7 @@ export async function createSubscription(input: CreateSubscriptionInput): Promis
   });
 
   if (!customer) {
+    if (!config.billingEmail) throw new Error("Billing email is required before creating a provider customer");
     const providerCustomer = await provider.createCustomer(
       config.billingEmail,
       config.billingName,
@@ -378,10 +379,7 @@ export async function changeSubscriptionPlan(
     await db.billingPlan.update({
       where: {id: newPlanId},
       data: {
-        metadata: {
-          ...priceMetadata,
-          [priceKey]: providerPriceId,
-        },
+        metadata: JSON.parse(JSON.stringify({ ...priceMetadata, [priceKey]: providerPriceId })) as Prisma.InputJsonValue,
       },
     });
   }
@@ -477,6 +475,7 @@ export async function createCheckoutSession(
   });
 
   if (!customer) {
+    if (!config.billingEmail) throw new Error("Billing email is required before creating a provider customer");
     const providerCustomer = await provider.createCustomer(
       config.billingEmail,
       config.billingName,
