@@ -7,6 +7,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { claimApiIdempotency, releaseApiIdempotencyClaim } from "@/lib/api-idempotency";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { jsonObjectSchema } from "@/lib/ai-agents/validation";
 
 export const runtime = "nodejs";
@@ -116,7 +117,7 @@ export async function GET(request: Request) {
 
     const { agentId, isEnabled, page, limit, sortBy, sortOrder } = query.data;
 
-    const where: any = { workspaceId };
+    const where: Prisma.AIAgentScheduleWhereInput = { workspaceId };
     if (agentId) where.agentId = agentId;
     if (isEnabled !== undefined) where.isEnabled = isEnabled;
 
