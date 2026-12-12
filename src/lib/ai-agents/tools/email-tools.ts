@@ -249,7 +249,7 @@ export class CreateEmailCampaignTool extends BaseTool<InferJsonSchema<typeof cre
   };
 
   protected async run(input: InferJsonSchema<typeof createCampaignInputSchema>, context: ToolExecutionContext): Promise<unknown> {
-    const { name, subject, preheaderText: preheader, htmlContent, textContent, fromName, fromEmail, replyTo, listIds, segmentIds, scheduledAt, tags, metadata } = input;
+    const { name, subject, preheader, htmlContent, textContent, fromName, fromEmail, replyTo, listIds, segmentIds, scheduledAt, tags, metadata } = input;
     
     if (!listIds || listIds.length === 0) {
       throw new Error("At least one listId is required");
