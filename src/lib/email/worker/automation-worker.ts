@@ -35,6 +35,10 @@ interface AutomationStep {
   config: Record<string, unknown>;
 }
 
+function isAutomationStep(value: unknown): value is AutomationStep {
+  return isRecord(value) && typeof value.type === "string" && isRecord(value.config);
+}
+
 interface AutomationContext {
   contactId: string;
   triggerData: Record<string, unknown>;
@@ -336,7 +340,7 @@ export async function processAutomationExecutions(): Promise<{
     });
 
     const rawActions: unknown = execution.automation.actionsJson;
-    if (!Array.isArray(rawActions) || !rawActions.every((step) => isRecord(step) && typeof step.type === "string" && isRecord(step.config))) {
+    if (!Array.isArray(rawActions) || !rawActions.every(isAutomationStep)) {
       await db.emailAutomationExecution.update({
         where: { id: execution.id, workspaceId },
         data: { status: "FAILED", errorMessage: "Automation actions have an invalid schema.", completedAt: now },
@@ -344,7 +348,7 @@ export async function processAutomationExecutions(): Promise<{
       failed++;
       continue;
     }
-    const actions: AutomationStep[] = rawActions.map((step) => ({ type: String(step.type), config: step.config }));
+    const actions: AutomationStep[] = rawActions.filter(isAutomationStep);
     const context: AutomationContext = {
       contactId: execution.contactId,
       triggerData: (execution.contextJson as Record<string, unknown>) || {},
