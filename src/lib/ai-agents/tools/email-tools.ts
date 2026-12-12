@@ -154,10 +154,6 @@ export class SearchEligibleAudienceTool extends BaseTool<InferJsonSchema<typeof 
       where.listId = listId;
     }
     
-    if (segmentId) {
-      where.segments = { some: { segmentId } };
-    }
-    
     if (query) {
       where.contact = { is: { OR: [
         { email: { contains: query, mode: "insensitive" } },
