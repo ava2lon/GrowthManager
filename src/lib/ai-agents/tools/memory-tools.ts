@@ -1,4 +1,5 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry, toPrismaJsonObject } from "../tools";
 
@@ -48,7 +49,7 @@ export class ReadMemoryTool extends BaseTool<InferJsonSchema<typeof readMemoryIn
   protected async run(input: InferJsonSchema<typeof readMemoryInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { key, type, agentId = context.agentId } = input;
     
-    const where: any = { workspaceId: context.workspaceId, key };
+    const where: Prisma.AIAgentMemoryWhereInput = { workspaceId: context.workspaceId, key };
     if (type) where.type = type;
     if (agentId) where.agentId = agentId;
 
@@ -223,7 +224,7 @@ export class DeleteMemoryTool extends BaseTool<InferJsonSchema<typeof deleteMemo
   protected async run(input: InferJsonSchema<typeof deleteMemoryInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { key, type, agentId = context.agentId } = input;
     
-    const where: any = { workspaceId: context.workspaceId, key };
+    const where: Prisma.AIAgentMemoryWhereInput = { workspaceId: context.workspaceId, key };
     if (type) where.type = type;
     if (agentId) where.agentId = agentId;
 
@@ -305,7 +306,7 @@ export class ListMemoryTool extends BaseTool<InferJsonSchema<typeof listMemoryIn
   protected async run(input: InferJsonSchema<typeof listMemoryInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { type, agentId = context.agentId, tags, limit = 50, offset = 0 } = input;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.AIAgentMemoryWhereInput = { workspaceId: context.workspaceId };
     if (type) where.type = type;
     if (agentId) where.agentId = agentId;
     if (tags && tags.length > 0) where.tags = { hasSome: tags };
