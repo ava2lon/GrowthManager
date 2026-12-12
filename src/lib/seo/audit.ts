@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import {db} from "@/lib/db";
 import {SEOCrawler, analyzePage, CrawlOptions} from "./crawler";
+import type { PageAnalysis as CrawlerPageAnalysis } from "./crawler";
 import {SEOCrawlIssueCategory, SEOCrawlIssueSeverity} from "@prisma/client";
 
 export interface AuditConfig {
@@ -44,6 +45,8 @@ export const DEFAULT_AUDIT_CONFIG: AuditConfig = {
   checkIndexability: true,
   checkCrawlBudget: true,
 };
+
+type PageAnalysis = CrawlerPageAnalysis;
 
 export interface AuditResult {
   overallScore: number;
