@@ -36,7 +36,7 @@ export default async function AttributionPage({ searchParams }: { searchParams: 
         dealId: true,
       },
     }),
-    db.attributionResult.count({ where: { workspaceId: workspace.id, model: model as any, computedAt: { gte: since, lte: now } } }),
+    db.attributionResult.count({ where: { workspaceId: workspace.id, model, computedAt: { gte: since, lte: now } } }),
     db.analyticsConfiguration.findUnique({ where: { workspaceId: workspace.id } }),
   ]);
 
