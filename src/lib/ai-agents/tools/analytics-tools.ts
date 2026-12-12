@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolRegistry } from "../tools";
-import { AnalyticsEventType } from "@prisma/client";
+import { AnalyticsEventType, Prisma } from "@prisma/client";
 
 const getWorkspaceAnalyticsInputSchema = {
   type: "object" as const,
@@ -392,7 +392,7 @@ export class AnalyzeAttributionTool extends BaseTool<InferJsonSchema<typeof anal
   protected async run(input: InferJsonSchema<typeof analyzeAttributionInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { conversionId, lookbackDays = 30, model = "linear" } = input;
 
-    const where: Record<string, any> = { workspaceId: context.workspaceId };
+    const where: Prisma.AnalyticsEventWhereInput = { workspaceId: context.workspaceId };
 
     if (conversionId) {
       where.id = conversionId;
