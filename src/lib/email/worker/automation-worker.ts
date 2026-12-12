@@ -4,8 +4,13 @@ import { z } from "zod";
 import {db} from "@/lib/db";
 import {decryptIntegrationCredentials} from "@/lib/integration-crypto";
 import {getEmailProvider, ResendProvider, SendEmailInput} from "@/lib/email/providers";
+import type { EmailProviderCredentials } from "@/lib/email/providers";
 import {processEmailWebhook} from "@/lib/email/service";
 import {nanoid} from "nanoid";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 function isStringRecord(value: unknown): value is Record<string, string> {
   return typeof value === "object" && value !== null && !Array.isArray(value) &&
@@ -68,7 +73,7 @@ async function executeAction(
   action: AutomationStep,
   context: AutomationContext,
   provider: ResendProvider,
-  credentials: Record<string, unknown>,
+  credentials: EmailProviderCredentials,
   workspaceId: string
 ): Promise<{success: boolean; error?: string}> {
   switch (action.type) {
@@ -330,7 +335,16 @@ export async function processAutomationExecutions(): Promise<{
       data: {status: "RUNNING"},
     });
 
-    const actions = execution.automation.actionsJson as AutomationStep[];
+    const rawActions: unknown = execution.automation.actionsJson;
+    if (!Array.isArray(rawActions) || !rawActions.every((step) => isRecord(step) && typeof step.type === "string" && isRecord(step.config))) {
+      await db.emailAutomationExecution.update({
+        where: { id: execution.id, workspaceId },
+        data: { status: "FAILED", errorMessage: "Automation actions have an invalid schema.", completedAt: now },
+      });
+      failed++;
+      continue;
+    }
+    const actions: AutomationStep[] = rawActions.map((step) => ({ type: String(step.type), config: step.config }));
     const context: AutomationContext = {
       contactId: execution.contactId,
       triggerData: (execution.contextJson as Record<string, unknown>) || {},
