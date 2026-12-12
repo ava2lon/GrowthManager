@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { runScheduledAudit } from "@/lib/seo/audit";
 import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
 
 const getSEOAuditsInputSchema = {
@@ -83,13 +84,14 @@ export class GetSEOAuditsTool extends BaseTool {
           projectId: true,
           propertyId: true,
           name: true,
-          type: true,
           status: true,
-          score: true,
-          issuesCount: true,
-          criticalIssues: true,
-          warningIssues: true,
-          infoIssues: true,
+          overallScore: true,
+          criticalCount: true,
+          highCount: true,
+          mediumCount: true,
+          lowCount: true,
+          infoCount: true,
+          pagesAnalyzed: true,
           startedAt: true,
           completedAt: true,
         },
@@ -177,53 +179,28 @@ export class AnalyzeTechnicalSEOTool extends BaseTool {
       throw new Error(`SEO property not found: ${propertyId}`);
     }
 
-    const audit = await db.sEOAudit.create({
+    const baseUrl = `${property.preferredProtocol}://${property.domain}`;
+    const crawlUrl = typeof url === "string" && url.length > 0 ? url : baseUrl;
+    const crawlJob = await db.sEOCrawlJob.create({
       data: {
         workspaceId: context.workspaceId,
-        projectId: property.projectId,
         propertyId,
-        name: `${auditType} audit - ${new Date().toISOString().split("T")[0]}`,
-        type: auditType.toUpperCase(),
-        status: "RUNNING",
-        config: { ...config, url },
-        startedAt: new Date(),
-        createdBy: context.userId,
+        trigger: "MANUAL",
+        startUrls: [crawlUrl],
+        sitemapUrls: [`${baseUrl}/sitemap.xml`],
+        ...(typeof config?.maxPages === "number" ? { maxPages: Math.max(1, Math.min(1000, Math.floor(config.maxPages))) } : {}),
+        ...(typeof config?.maxDepth === "number" ? { maxDepth: Math.max(0, Math.min(10, Math.floor(config.maxDepth))) } : {}),
       },
+      select: { id: true },
     });
 
-    // In a real implementation, this would run the actual SEO analysis
-    // For now, we'll simulate the analysis
-    await new Promise(resolve => setTimeout(resolve, 1000));
-
-    const mockIssues = [
-      { type: "MISSING_META_DESCRIPTION", severity: "WARNING", category: "ON_PAGE", title: "Missing Meta Description", description: "Page is missing a meta description tag", url: url || property.url, selector: "head > meta[name='description']", recommendation: "Add a compelling meta description (150-160 characters)" },
-      { type: "MISSING_H1", severity: "CRITICAL", category: "ON_PAGE", title: "Missing H1 Tag", description: "Page is missing an H1 heading", url: url || property.url, selector: "h1", recommendation: "Add a single H1 tag with the primary keyword" },
-      { type: "SLOW_PAGE_SPEED", severity: "WARNING", category: "PERFORMANCE", title: "Slow Page Load Time", description: "Page takes more than 3 seconds to load", url: url || property.url, selector: "body", recommendation: "Optimize images, enable compression, leverage browser caching" },
-      { type: "MISSING_ALT_TEXT", severity: "WARNING", category: "ACCESSIBILITY", title: "Images Missing Alt Text", description: "Several images are missing alt attributes", url: url || property.url, selector: "img:not([alt])", recommendation: "Add descriptive alt text to all images" },
-      { type: "NO_SITEMAP", severity: "INFO", category: "TECHNICAL", title: "No XML Sitemap Found", description: "No sitemap.xml found at the standard location", url: new URL("/sitemap.xml", property.url).toString(), selector: "", recommendation: "Generate and submit an XML sitemap to search consoles" },
-    ];
-
-    const criticalCount = mockIssues.filter(i => i.severity === "CRITICAL").length;
-    const warningCount = mockIssues.filter(i => i.severity === "WARNING").length;
-    const infoCount = mockIssues.filter(i => i.severity === "INFO").length;
-    const score = Math.max(0, 100 - criticalCount * 20 - warningCount * 10 - infoCount * 2);
-
-    await db.sEOAudit.update({
-      where: { id: audit.id },
-      data: {
-        status: "COMPLETED",
-        score,
-        issuesCount: mockIssues.length,
-        criticalIssues: criticalCount,
-        warningIssues: warningCount,
-        infoIssues: infoCount,
-        completedAt: new Date(),
-        issues: { create: mockIssues.map(issue => ({
-          ...issue,
-          workspaceId: context.workspaceId,
-        })) },
-      },
+    await runScheduledAudit(propertyId, context.workspaceId, crawlJob.id);
+    const audit = await db.sEOAudit.findFirst({
+      where: { workspaceId: context.workspaceId, propertyId, crawlJobId: crawlJob.id },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, status: true, overallScore: true, criticalCount: true, highCount: true, mediumCount: true, lowCount: true, infoCount: true, pagesAnalyzed: true, reportData: true },
     });
+    if (!audit) throw new Error("SEO audit completed without producing an audit record");
 
     await db.activityLog.create({
       data: {
@@ -232,16 +209,24 @@ export class AnalyzeTechnicalSEOTool extends BaseTool {
         action: "seo.audit_completed",
         entityType: "SEOAudit",
         entityId: audit.id,
-        metadata: { tool: "seo.analyzeTechnical", agentId: context.agentId, auditType, score },
+        metadata: { tool: "seo.analyzeTechnical", agentId: context.agentId, auditType, score: audit.overallScore },
       },
     });
 
+    const report = typeof audit.reportData === "object" && audit.reportData !== null && !Array.isArray(audit.reportData)
+      ? audit.reportData
+      : {};
     return {
       auditId: audit.id,
-      status: "COMPLETED",
-      issues: mockIssues,
-      score,
-      summary: { critical: criticalCount, warning: warningCount, info: infoCount, passed: Math.max(0, 100 - score) },
+      status: audit.status,
+      issues: "issues" in report ? report.issues : [],
+      score: audit.overallScore ?? 0,
+      summary: {
+        critical: audit.criticalCount,
+        warning: audit.highCount + audit.mediumCount + audit.lowCount,
+        info: audit.infoCount,
+        passed: Math.max(0, 100 - (audit.overallScore ?? 0)),
+      },
     };
   }
 }
