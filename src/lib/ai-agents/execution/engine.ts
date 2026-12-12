@@ -12,6 +12,11 @@ function isModelProvider(value: string): value is ModelProvider {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+function isProviderToolCall(value: unknown): value is ProviderToolCall {
+  if (!isRecord(value) || value.type !== "function" || typeof value.id !== "string" || !isRecord(value.function)) return false;
+  return typeof value.function.name === "string" && typeof value.function.arguments === "string";
+}
 export interface ExecutionContext {
   workspaceId: string;
   agentId: string;
@@ -130,8 +135,9 @@ export class AgentExecutionEngine {
         }
 
         // Check if model wants to call tools
-        const toolCalls = modelStep.output?.toolCalls;
-        if (toolCalls && toolCalls.length > 0) {
+        const modelOutput = isRecord(modelStep.output) ? modelStep.output : undefined;
+        const toolCalls = Array.isArray(modelOutput?.toolCalls) ? modelOutput.toolCalls.filter(isProviderToolCall) : [];
+        if (toolCalls.length > 0) {
           for (const toolCall of toolCalls) {
             this.toolCallCount++;
             
@@ -157,7 +163,7 @@ export class AgentExecutionEngine {
         }
 
         // Check if model is done
-        if (modelStep.output?.finishReason === "stop") {
+        if (modelOutput?.finishReason === "stop") {
           shouldContinue = false;
         }
       }
@@ -200,7 +206,8 @@ Your final response should be a JSON object with the result of the task.`;
   }
 
   private isToolEnabled(toolName: string): boolean {
-    return this.context.input.enabledTools?.includes(toolName) || false;
+    const enabledTools = this.context.input.enabledTools;
+    return Array.isArray(enabledTools) && enabledTools.some((tool) => tool === toolName);
   }
 
   private async executeModelCall(messages: ProviderRequest["messages"], stepNumber: number): Promise<StepResult> {
@@ -212,9 +219,9 @@ Your final response should be a JSON object with the result of the task.`;
         messages,
         tools: this.getAvailableTools(),
         toolChoice: "auto",
-        temperature: this.context.modelSettings?.temperature ?? 0.7,
-        maxTokens: this.context.modelSettings?.maxTokens,
-        topP: this.context.modelSettings?.topP,
+        temperature: typeof this.context.modelSettings.temperature === "number" ? this.context.modelSettings.temperature : 0.7,
+        maxTokens: typeof this.context.modelSettings.maxTokens === "number" ? this.context.modelSettings.maxTokens : undefined,
+        topP: typeof this.context.modelSettings.topP === "number" ? this.context.modelSettings.topP : undefined,
         responseFormat: this.context.modelSettings?.responseFormat ? { type: "json_object" } : undefined,
       };
 
@@ -254,7 +261,8 @@ Your final response should be a JSON object with the result of the task.`;
   }
 
   private getAvailableTools(): ProviderRequest["tools"] {
-    const enabledTools = this.context.input.enabledTools || [];
+    const configuredTools = this.context.input.enabledTools;
+    const enabledTools = Array.isArray(configuredTools) ? configuredTools.filter((name): name is string => typeof name === "string") : [];
     return getToolDefinitions()
       .filter(t => enabledTools.includes(t.name))
       .map(t => ({
@@ -262,7 +270,7 @@ Your final response should be a JSON object with the result of the task.`;
         function: {
           name: t.name,
           description: t.description,
-          parameters: t.inputSchema,
+          parameters: { ...t.inputSchema },
         },
       }));
   }
