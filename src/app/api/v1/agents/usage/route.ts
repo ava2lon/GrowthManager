@@ -14,7 +14,6 @@ export const dynamic = "force-dynamic";
 
 const querySchema = z.object({
   agentId: z.string().optional(),
-  periodType: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).optional(),
   periodStart: z.string().optional(),
   periodEnd: z.string().optional(),
   page: z.coerce.number().int().min(1).default(1),
@@ -57,11 +56,10 @@ export async function GET(request: Request) {
     const query = querySchema.safeParse(Object.fromEntries(url.searchParams));
     if (!query.success) return apiErrorResponse("VALIDATION_ERROR", "Invalid query parameters.", 400, requestId);
 
-    const { agentId, periodType, periodStart, periodEnd, page, limit, sortBy, sortOrder } = query.data;
+    const { agentId, periodStart, periodEnd, page, limit, sortBy, sortOrder } = query.data;
 
     const where: Prisma.AIAgentUsageWhereInput = { workspaceId };
     if (agentId) where.agentId = agentId;
-    if (periodType) where.periodType = periodType;
     if (periodStart || periodEnd) {
       where.periodStart = {};
       if (periodStart) where.periodStart.gte = new Date(periodStart);
