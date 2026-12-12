@@ -42,7 +42,7 @@ export interface StepResult {
 
 export interface ExecutionResult {
   success: boolean;
-  output?: any;
+  output?: unknown;
   finalOutput?: unknown;
   steps: StepResult[];
   totalTokens: { prompt: number; completion: number; total: number };
