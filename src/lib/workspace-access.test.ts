@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {hasMinimumWorkspaceRole} from "./workspace-access";
+import {hasMinimumWorkspaceRole} from "./workspace-role";
 
 describe("workspace role authorization", () => {
   it.each([
