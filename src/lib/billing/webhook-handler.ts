@@ -1162,21 +1162,31 @@ async function handleStripeRefundProcessed(
       },
     });
   } else {
-        customerId: "",
-    await db.paymentTransaction.create({
-      data: {
-        workspaceId,
-        provider: "STRIPE",
-        providerTransactionId: chargeId,
-        type: "REFUND",
-        status: "REFUNDED",
-        amountCents: Number(readNumber(eventData, "amount")) || 0,
-        currency: (readString(eventData, "currency")) || "USD",
-        processedAt: new Date(),
-        amountRefundedCents: Number(readNumber(eventData, "amount")) || 0,
-        metadata: (toPrismaJsonValue(eventData.metadata ?? {})) as Prisma.InputJsonValue,
-      },
-    });
+    const providerCustomerId = readString(eventData, "customer");
+    const customer = providerCustomerId
+      ? await db.billingCustomer.findFirst({
+          where: { workspaceId, provider: "STRIPE", providerCustomerId },
+          select: { id: true },
+        })
+      : null;
+
+    if (customer) {
+      await db.paymentTransaction.create({
+        data: {
+          workspaceId,
+          customerId: customer.id,
+          provider: "STRIPE",
+          providerTransactionId: chargeId,
+          type: "REFUND",
+          status: "REFUNDED",
+          amountCents: Number(readNumber(eventData, "amount")) || 0,
+          currency: readString(eventData, "currency") || "USD",
+          processedAt: new Date(),
+          amountRefundedCents: Number(readNumber(eventData, "amount")) || 0,
+          metadata: toPrismaJsonValue(eventData.metadata ?? {}),
+        },
+      });
+    }
   }
 }
 
