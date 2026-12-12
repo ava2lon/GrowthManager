@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const draftSocialPostInputSchema = {
   type: "object" as const,
@@ -49,7 +49,7 @@ export class DraftSocialPostTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { provider, accountId, text, mediaIds, scheduledAt, tags, metadata } = input;
     
     const account = await db.socialAccount.findFirst({
@@ -159,7 +159,7 @@ export class GetPublishingAnalyticsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { provider, accountId, postId, startDate, endDate, metrics } = input;
     
     const where: any = { workspaceId: context.workspaceId, status: "PUBLISHED" };
@@ -235,7 +235,7 @@ export class SchedulePublishingTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { postId, scheduledAt, timezone = "UTC" } = input;
     
     const post = await db.socialPost.findFirst({
@@ -314,7 +314,7 @@ export class PublishSocialPostTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { postId, requireApproval = true } = input;
     
     const post = await db.socialPost.findFirst({
@@ -376,7 +376,7 @@ export class PublishSocialPostTool extends BaseTool {
   }
 }
 
-export function registerSocialTools(registry: any) {
+export function registerSocialTools(registry: ToolRegistry) {
   registry.register(new DraftSocialPostTool());
   registry.register(new GetPublishingAnalyticsTool());
   registry.register(new SchedulePublishingTool());
