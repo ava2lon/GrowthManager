@@ -389,7 +389,7 @@ export async function triggerAutomation(
   const automations = await db.emailAutomation.findMany({
     where: {
       workspaceId,
-      triggerType: triggerType as Prisma.EmailAutomationWhereInput["triggerType"],
+      triggerType: triggerType as Prisma.EmailAutomationCreateInput["triggerType"],
       status: "ACTIVE",
     },
     select: {id: true},
