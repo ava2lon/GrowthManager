@@ -86,6 +86,16 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_test_ci
           DIRECT_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_test_ci
 
+      - name: Create disposable populated-upgrade database
+        run: createdb --host=localhost --username=postgres growthmanager_recovery_ci
+        env:
+          PGPASSWORD: postgres
+
+      - name: Upgrade a populated production-baseline database
+        run: bash scripts/test-populated-migration-upgrade.sh
+        env:
+          RECOVERY_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_recovery_ci
+
       - name: Create disposable Prisma shadow database
         run: createdb --host=localhost --username=postgres growthmanager_shadow_ci
         env:
