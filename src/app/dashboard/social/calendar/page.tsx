@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { z } from "zod";
 import { useRouter, useSearchParams } from "next/navigation";
 
 interface CalendarEvent {
@@ -22,6 +23,22 @@ interface CalendarResponse {
   data: CalendarEvent[];
 }
 
+const socialPostTargetSchema = z.object({
+  id: z.string(),
+  scheduledAt: z.string().nullable(),
+  publishedAt: z.string().nullable(),
+  contentPost: z.object({
+    title: z.string().nullable(),
+    body: z.string(),
+    contentType: z.string(),
+    workflowStatus: z.string(),
+    brand: z.object({ name: z.string() }).nullable(),
+  }),
+  status: z.string(),
+  provider: z.string(),
+  socialAccount: z.object({ accountName: z.string() }),
+});
+const socialPostsResponseSchema = z.object({ data: z.array(socialPostTargetSchema) });
 const PROVIDER_COLORS: Record<string, string> = {
   FACEBOOK: "#1877F2",
   INSTAGRAM: "#E4405F",
@@ -70,12 +87,13 @@ export default function SocialCalendarPage() {
 
       const response = await fetch(`/api/v1/social/posts?${params.toString()}`);
       if (!response.ok) throw new Error("Failed to fetch calendar events");
-      const result = await response.json();
+      const parsed = socialPostsResponseSchema.safeParse(await response.json());
+      if (!parsed.success) throw new Error("Invalid social calendar response");
       
       // Transform to calendar events
-      const calendarEvents: CalendarEvent[] = result.data
-        .filter((target: any) => target.scheduledAt || target.publishedAt)
-        .map((target: any) => ({
+      const calendarEvents: CalendarEvent[] = parsed.data.data
+        .filter((target) => target.scheduledAt || target.publishedAt)
+        .map((target) => ({
           id: target.id,
           title: target.contentPost.title,
           body: target.contentPost.body,
