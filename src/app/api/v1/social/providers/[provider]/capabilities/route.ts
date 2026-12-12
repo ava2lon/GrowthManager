@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { SocialProvider } from "@prisma/client";
 import { db } from "@/lib/db";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { apiErrorResponse, createRequestId, internalApiErrorResponse } from "@/lib/api-response";
@@ -33,7 +34,7 @@ export async function GET(
 
     // Get connected accounts for this provider in the workspace
     const accounts = await db.socialAccount.findMany({
-      where: { workspaceId: auth.context.workspaceId, provider: normalizedProvider as any, status: "CONNECTED" },
+      where: { workspaceId: auth.context.workspaceId, provider: normalizedProvider as SocialProvider, status: "CONNECTED" },
       select: { id: true, accountName: true, providerUserId: true, scopes: true, metadata: true },
     });
 
