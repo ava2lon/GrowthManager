@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolRegistry } from "../tools";
 import type { Prisma } from "@prisma/client";
 
 type DiscoverN8nWorkflowsInput = {integrationId?: string; tags?: string[]; activeOnly?: boolean};
@@ -325,7 +325,7 @@ export class GetN8nExecutionStatusTool extends BaseTool {
   }
 }
 
-export function registerN8nTools(registry: any) {
+export function registerN8nTools(registry: ToolRegistry) {
   registry.register(new DiscoverN8nWorkflowsTool());
   registry.register(new TriggerN8nWorkflowTool());
   registry.register(new GetN8nExecutionStatusTool());
