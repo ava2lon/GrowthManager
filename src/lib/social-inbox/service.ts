@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { randomUUID } from "node:crypto";
-import { Prisma } from "@prisma/client";
+import { Prisma, SocialProvider } from "@prisma/client";
 import type {
   NormalizedInboxItem,
   NormalizedConversation,
@@ -97,7 +97,7 @@ async function upsertConversation(
       workspaceId,
       brandId: socialAccount.brandId,
       socialAccountId: socialAccount.id,
-      provider: socialAccount.provider as any,
+      provider: socialAccount.provider as SocialProvider,
       providerConversationId: conversation.providerConversationId,
       subject: conversation.subject ?? null,
       participantCount: conversation.participantCount,
