@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - fix/build-lint-blockers-round2
   pull_request:
   workflow_dispatch:
 
@@ -15,6 +17,7 @@ permissions:
 
 jobs:
   quality:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     name: Validate, test, and build
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -52,9 +55,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
-      - name: Install dependencies
-        run: npm install --include=optional --no-audit --no-fund
+      - name: Install locked dependencies
+        run: npm ci --include=optional --no-audit --no-fund
 
       - name: Validate Prisma schema
         run: npx prisma validate
