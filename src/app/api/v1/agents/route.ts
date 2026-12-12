@@ -141,7 +141,7 @@ export async function GET(request: Request) {
 
     const { page, limit, search, status, purpose, sortBy, sortOrder } = query.data;
 
-    const where: any = { workspaceId };
+    const where: Prisma.AIAgentWhereInput = { workspaceId };
     if (search) {
       where.OR = [
         { name: { contains: search, mode: "insensitive" } },
