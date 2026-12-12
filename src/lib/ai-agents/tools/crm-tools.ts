@@ -1,4 +1,5 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 import { z } from "zod";
@@ -68,23 +69,23 @@ export class SearchContactsTool extends BaseTool<InferJsonSchema<typeof searchCo
   protected async run(input: InferJsonSchema<typeof searchContactsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { query, limit = 20, offset = 0, tags, status } = input;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.ContactWhereInput = { workspaceId: context.workspaceId, isDeleted: false };
     
     if (query) {
       where.OR = [
         { firstName: { contains: query, mode: "insensitive" } },
         { lastName: { contains: query, mode: "insensitive" } },
         { email: { contains: query, mode: "insensitive" } },
-        { company: { contains: query, mode: "insensitive" } },
+        { companyName: { contains: query, mode: "insensitive" } },
       ];
     }
     
     if (tags && tags.length > 0) {
-      where.tags = { hasSome: tags };
+      where.tags = { some: { tag: { name: { in: tags } } } };
     }
     
     if (status) {
-      where.status = status;
+      where.leads = { some: { status: status as Prisma.EnumLeadStatusFilter["equals"] } };
     }
 
     const [contacts, total] = await Promise.all([
@@ -394,11 +395,11 @@ export class GetLeadsTool extends BaseTool<InferJsonSchema<typeof getLeadsInputS
   protected async run(input: InferJsonSchema<typeof getLeadsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { status, sourceId, assignedTo, limit = 20, offset = 0 } = input;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.LeadWhereInput = { workspaceId: context.workspaceId, isDeleted: false };
     
-    if (status) where.status = status;
+    if (status) where.leads = { some: { status: status as Prisma.EnumLeadStatusFilter["equals"] } };
     if (sourceId) where.sourceId = sourceId;
-    if (assignedTo) where.assignedTo = assignedTo;
+    if (assignedTo) where.assignedToId = assignedTo;
 
     const [leads, total] = await Promise.all([
       db.lead.findMany({
