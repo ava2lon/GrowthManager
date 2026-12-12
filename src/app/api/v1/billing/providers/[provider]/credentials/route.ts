@@ -92,7 +92,7 @@ export async function GET(
     }
     const providerUpper = providerResult.data;
 
-    const credentials = await getProviderCredentials(auth.context.workspaceId, providerUpper as any);
+    const credentials = await getProviderCredentials(auth.context.workspaceId, providerUpper);
 
     if (!credentials) {
       return apiErrorResponse("NOT_FOUND", "Provider credentials not configured.", 404, requestId);
