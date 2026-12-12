@@ -676,14 +676,18 @@ async function handleFlutterwavePaymentSuccess(
       },
     });
   } else {
+    const billingCustomer = await db.billingCustomer.findFirst({
+      where: {workspaceId, provider: "FLUTTERWAVE", providerCustomerId: customerId},
+      select: {id: true},
+    });
+    if (!billingCustomer) throw new Error("Flutterwave charge customer could not be resolved");
     transaction = await db.paymentTransaction.create({
       data: {
         workspaceId,
         subscriptionId: planId ? (await findSubscriptionByProviderId("FLUTTERWAVE", planId.toString()))?.id : undefined,
-        customerId: ((await db.billingCustomer.findFirst({ where: { workspaceId, providerCustomerId: customerId } }))?.id) as string,
+        customerId: billingCustomer.id,
         provider: "FLUTTERWAVE",
         providerTransactionId: flwRef,
-        customerId: "",
         type: "CHARGE",
         status: "SUCCESS",
         amountCents: Number(readNumber(eventData, "amount")) || 0,
@@ -749,14 +753,18 @@ async function handleFlutterwavePaymentFailed(
       },
     });
   } else {
+    const billingCustomer = await db.billingCustomer.findFirst({
+      where: {workspaceId, provider: "FLUTTERWAVE", providerCustomerId: customerId},
+      select: {id: true},
+    });
+    if (!billingCustomer) throw new Error("Flutterwave failed-payment customer could not be resolved");
     await db.paymentTransaction.create({
       data: {
         workspaceId,
         subscriptionId: planId ? (await findSubscriptionByProviderId("FLUTTERWAVE", planId.toString()))?.id : undefined,
-        customerId: ((await db.billingCustomer.findFirst({ where: { workspaceId, providerCustomerId: customerId } }))?.id) as string,
+        customerId: billingCustomer.id,
         provider: "FLUTTERWAVE",
         providerTransactionId: flwRef,
-        customerId: "",
         type: "CHARGE",
         status: "FAILED",
         amountCents: Number(readNumber(eventData, "amount")) || 0,
@@ -860,6 +868,7 @@ async function handleFlutterwaveRefundProcessed(
   webhookEventId: string,
 ) {
   const flwRef = readString(eventData, "flw_ref");
+  const customerId = readNestedString(eventData, "customer", "id");
   const amount = readNumber(eventData, "amount") / 100;
 
   const existingTx5 = await db.paymentTransaction.findFirst({
@@ -876,7 +885,7 @@ async function handleFlutterwaveRefundProcessed(
     });
   } else {
     const refundCustomer = await db.billingCustomer.findFirst({
-      where: { workspaceId, providerCustomerId: customerId },
+      where: { workspaceId, provider: "FLUTTERWAVE", providerCustomerId: customerId },
       select: { id: true },
     });
     if (!refundCustomer) throw new Error("Flutterwave refund customer could not be resolved");
