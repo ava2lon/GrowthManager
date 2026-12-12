@@ -17,8 +17,8 @@ export type InferJsonSchema<S> =
 
 export interface ToolSchema {
   type: "object";
-  properties: Record<string, unknown>;
-  required?: string[];
+  properties: Readonly<Record<string, unknown>>;
+  required?: readonly string[];
   additionalProperties?: boolean;
 }
 
@@ -120,11 +120,16 @@ export abstract class BaseTool<TInput = unknown> {
   }
 }
 
+export interface RegisteredTool {
+  readonly definition: ToolDefinition;
+  execute(input: unknown, context: ToolExecutionContext): Promise<ToolExecutionResult>;
+}
+
 export class ToolRegistry {
-  private tools: Map<string, BaseTool> = new Map();
+  private tools: Map<string, RegisteredTool> = new Map();
   private categories: Map<string, Set<string>> = new Map();
 
-  register(tool: BaseTool): void {
+  register(tool: RegisteredTool): void {
     const name = tool.definition.name;
     if (this.tools.has(name)) {
       throw new Error(`Tool already registered: ${name}`);
@@ -146,15 +151,15 @@ export class ToolRegistry {
     }
   }
 
-  get(name: string): BaseTool | undefined {
+  get(name: string): RegisteredTool | undefined {
     return this.tools.get(name);
   }
 
-  getAll(): BaseTool[] {
+  getAll(): RegisteredTool[] {
     return Array.from(this.tools.values());
   }
 
-  getByCategory(category: string): BaseTool[] {
+  getByCategory(category: string): RegisteredTool[] {
     const names = this.categories.get(category) || new Set();
     return Array.from(names).map(n => this.tools.get(n)!).filter(Boolean);
   }
@@ -162,7 +167,7 @@ export class ToolRegistry {
   getEnabledForAgent(enabledToolNames: string[]): BaseTool[] {
     return enabledToolNames
       .map(name => this.tools.get(name))
-      .filter((t): t is BaseTool => t !== undefined && t.definition.isEnabled !== false && t.definition.availableForAgents !== false);
+      .filter((t): t is RegisteredTool => t !== undefined && t.definition.isEnabled !== false && t.definition.availableForAgents !== false);
   }
 
   getDefinitions(): ToolDefinition[] {
@@ -177,7 +182,7 @@ export function getToolRegistry(): ToolRegistry {
 }
 
 
-export function getTool(name: string): BaseTool | undefined {
+export function getTool(name: string): RegisteredTool | undefined {
   return toolRegistry.get(name);
 }
 
