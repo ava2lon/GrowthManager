@@ -1,4 +1,5 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
@@ -67,7 +68,7 @@ export class DiscoverN8nWorkflowsTool extends BaseTool<InferJsonSchema<typeof di
   protected async run(input: InferJsonSchema<typeof discoverWorkflowsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { integrationId, tags, activeOnly = true } = input;
 
-    const where: any = { workspaceId: context.workspaceId, provider: "n8n" };
+    const where: Prisma.IntegrationWhereInput = { workspaceId: context.workspaceId, provider: "n8n" };
     if (integrationId) where.id = integrationId;
 
     const integration = await db.integration.findFirst({
