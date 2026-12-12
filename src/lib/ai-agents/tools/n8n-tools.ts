@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const discoverWorkflowsInputSchema = {
   type: "object" as const,
@@ -64,7 +64,7 @@ export class DiscoverN8nWorkflowsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { integrationId, tags, activeOnly = true } = input;
 
     const where: any = { workspaceId: context.workspaceId, provider: "n8n" };
@@ -157,7 +157,7 @@ export class TriggerN8nWorkflowTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { integrationId, workflowId, inputData = {}, options = {}, waitForCompletion = false, timeoutSeconds = 300 } = input;
 
     const integration = await db.integration.findFirst({
@@ -291,7 +291,7 @@ export class GetN8nExecutionStatusTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { integrationId, executionId } = input;
 
     const execution = await db.n8nExecutionSnapshot.findFirst({
@@ -319,7 +319,7 @@ export class GetN8nExecutionStatusTool extends BaseTool {
   }
 }
 
-export function registerN8nTools(registry: any) {
+export function registerN8nTools(registry: ToolRegistry) {
   registry.register(new DiscoverN8nWorkflowsTool());
   registry.register(new TriggerN8nWorkflowTool());
   registry.register(new GetN8nExecutionStatusTool());
