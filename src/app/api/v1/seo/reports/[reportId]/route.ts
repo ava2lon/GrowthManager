@@ -160,7 +160,7 @@ export async function PATCH(
       });
 
       if (!existing) {
-        return "NOT_FOUND";
+        throw new Error("NOT_FOUND");
       }
 
       const updated = await tx.sEOReport.update({
@@ -257,7 +257,7 @@ export async function DELETE(
       });
 
       if (!existing) {
-        return "NOT_FOUND";
+        throw new Error("NOT_FOUND");
       }
 
       await tx.sEOReport.delete({where: {id: reportId}});
