@@ -68,7 +68,7 @@ export async function upsertBillingConfiguration(
       billingName: input.billingName,
       billingPhone: input.billingPhone,
       taxId: input.taxId,
-      billingAddress: (input.billingAddress ?? null) as Prisma.InputJsonValue | null,
+      billingAddress: input.billingAddress === null ? Prisma.JsonNull : input.billingAddress === undefined ? undefined : JSON.parse(JSON.stringify(input.billingAddress)) as Prisma.InputJsonValue,
       currency: input.currency ?? "USD",
       taxExempt: input.taxExempt ?? false,
       taxExemptCertificate: input.taxExemptCertificate,
