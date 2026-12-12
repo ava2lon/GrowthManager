@@ -79,7 +79,8 @@ export async function processPaystackWebhook(
   // Find workspace if not provided
   let wsId = workspaceId;
   if (!wsId) {
-    const payloadData = asRecord(asRecord(payload).data);\n    const customerCode = asString(asRecord(payloadData.customer).customer_code);
+    const payloadData = asRecord(asRecord(payload).data);
+    const customerCode = asString(asRecord(payloadData.customer).customer_code);
     if (customerCode) {
       wsId = await findWorkspaceByProviderCustomerId("PAYSTACK", customerCode) ?? null;
     }
@@ -170,7 +171,8 @@ export async function processFlutterwaveWebhook(
   
   let wsId = workspaceId;
   if (!wsId) {
-    const payloadData = asRecord(asRecord(payload).data);\n    const customerId = asString(asRecord(payloadData.customer).id) || asString(payloadData.customer_id);
+    const payloadData = asRecord(asRecord(payload).data);
+    const customerId = asString(asRecord(payloadData.customer).id) || asString(payloadData.customer_id);
     if (customerId) {
       wsId = await findWorkspaceByProviderCustomerId("FLUTTERWAVE", customerId.toString()) ?? null;
     }
@@ -490,7 +492,7 @@ async function handlePaystackSubscriptionCreated(
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionCode = eventData.subscription_code;
+  const subscriptionCode = asString(eventData.subscription_code);
   const planCode = asString(asRecord(eventData.plan).plan_code);
   const customerCode = asString(asRecord(eventData.customer).customer_code);
 
@@ -757,7 +759,7 @@ async function handleFlutterwaveSubscriptionCreated(
   providerEventId: string,
   webhookEventId: string,
 ) {
-  const subscriptionId = eventData.subscription_id;
+  const subscriptionId = asString(eventData.subscription_id);
   const planId = asString(asRecord(eventData.plan).plan_id);
   
   const subscription = await findSubscriptionByProviderId("FLUTTERWAVE", subscriptionId);
@@ -874,7 +876,7 @@ async function handleStripePaymentSuccess(
 ) {
   const paymentIntentId = eventData.payment_intent;
   const invoiceId = eventData.id;
-  const amount = eventData.amount_paid / 100;
+  const amount = asNumber(eventData.amount_paid) / 100;
   const currency = eventData.currency;
   const customerId = asString(eventData.customer);
   const subscriptionId = eventData.subscription;
@@ -922,8 +924,8 @@ async function handleStripePaymentSuccess(
         where: {id: invoice.id},
         data: {
           status: "PAID",
-          amountPaidCents: invoice.amountPaidCents + eventData.amount_paid,
-          amountDueCents: Math.max(0, invoice.amountDueCents - eventData.amount_paid),
+          amountPaidCents: invoice.amountPaidCents + asNumber(eventData.amount_paid),
+          amountDueCents: Math.max(0, invoice.amountDueCents - asNumber(eventData.amount_paid)),
           paidAt: new Date(),
         },
       });
@@ -944,7 +946,7 @@ async function handleStripePaymentFailed(
   const invoiceId = eventData.id;
   const customerId = eventData.customer;
   const subscriptionId = eventData.subscription;
-  const amount = eventData.amount_due / 100;
+  const amount = asNumber(eventData.amount_due) / 100;
 
   const transaction = await db.paymentTransaction.create({
     data: {
@@ -1082,7 +1084,7 @@ async function handleStripeInvoiceCreated(
           currency: (eventData.currency as string) || "USD",
           subtotalCents: eventData.subtotal,
           totalCents: eventData.total,
-          amountDueCents: eventData.amount_due,
+          amountDueCents: asNumber(eventData.amount_due),
           periodStart: new Date(eventData.period_start * 1000),
           periodEnd: new Date(eventData.period_end * 1000),
           dueAt: eventData.due_date ? new Date(eventData.due_date * 1000) : null,
