@@ -1,5 +1,6 @@
 import "server-only";
 import {db} from "@/lib/db";
+import type { Prisma } from "@prisma/client";
 import {decryptIntegrationCredentials} from "@/lib/integration-crypto";
 import {getEmailProvider, ResendProvider, SendEmailInput} from "@/lib/email/providers";
 import {processEmailWebhook} from "@/lib/email/service";
@@ -12,6 +13,9 @@ interface AutomationStep {
   type: string;
   config: Record<string, unknown>;
 }
+
+type SendEmailActionConfig = {templateId?: string; subject?: string; htmlContent?: string; textContent?: string; fromName?: string; fromEmail?: string; replyToEmail?: string};
+type WebhookActionConfig = {url: string; method?: string; headers?: Record<string, string>; payload?: unknown};
 
 interface AutomationContext {
   contactId: string;
@@ -56,14 +60,14 @@ async function executeAction(
 ): Promise<{success: boolean; error?: string}> {
   switch (action.type) {
     case "SEND_EMAIL": {
-      const {templateId, subject, htmlContent, textContent, fromName, fromEmail, replyToEmail} = action.config as any;
+      const {templateId, subject, htmlContent, textContent, fromName, fromEmail, replyToEmail} = action.config as SendEmailActionConfig;
       
       let finalSubject = subject;
       let finalHtml = htmlContent;
       let finalText = textContent;
-      let finalFromName = fromName || (credentials.fromName as string);
-      let finalFromEmail = fromEmail || (credentials.fromEmail as string);
-      let finalReplyTo = replyToEmail;
+      const finalFromName = fromName || (credentials.fromName as string);
+      const finalFromEmail = fromEmail || (credentials.fromEmail as string);
+      const finalReplyTo = replyToEmail;
 
       // If templateId provided, load template
       if (templateId) {
@@ -171,7 +175,7 @@ async function executeAction(
     }
 
     case "WEBHOOK": {
-      const {url, method = "POST", headers = {}, payload} = action.config as any;
+      const {url, method = "POST", headers = {}, payload} = action.config as WebhookActionConfig;
       try {
         await fetch(url, {
           method,
@@ -385,7 +389,7 @@ export async function triggerAutomation(
   const automations = await db.emailAutomation.findMany({
     where: {
       workspaceId,
-      triggerType: triggerType as any,
+      triggerType: triggerType as Prisma.EmailAutomationWhereInput["triggerType"],
       status: "ACTIVE",
     },
     select: {id: true},
@@ -403,7 +407,7 @@ export async function triggerAutomation(
         contactId,
         status: "PENDING",
         currentStep: 0,
-        contextJson: triggerData as any,
+        contextJson: triggerData as Prisma.InputJsonValue,
       },
     });
     triggered++;
