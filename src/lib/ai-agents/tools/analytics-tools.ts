@@ -305,7 +305,7 @@ export class GenerateReportTool extends BaseTool<InferJsonSchema<typeof generate
   };
 
   protected async run(input: InferJsonSchema<typeof generateReportInputSchema>, context: ToolExecutionContext): Promise<unknown> {
-    const { reportType, name, description, startDate, endDate, format, scheduledCron, config } = input;
+    const { reportType, name, description, startDate, endDate, format, scheduledCron } = input;
 
     const report = await db.savedReport.create({
       data: {
@@ -313,7 +313,7 @@ export class GenerateReportTool extends BaseTool<InferJsonSchema<typeof generate
         name,
         description: description ?? null,
         reportType,
-        config: { ...(config as any), startDate, endDate, format },
+        config: { startDate: startDate ?? null, endDate: endDate ?? null, format: format ?? "JSON" },
         isScheduled: !!scheduledCron,
         nextRunAt: scheduledCron ? new Date() : null,
         createdById: context.userId,
