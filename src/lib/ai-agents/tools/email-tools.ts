@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const prepareEmailDraftInputSchema = {
   type: "object" as const,
@@ -48,7 +48,7 @@ export class PrepareEmailDraftTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { subject, preheaderText: preheader, htmlContent, textContent, fromName, fromEmail, replyTo, tags, metadata } = input;
     
     const campaign = await db.emailCampaign.create({
@@ -141,7 +141,7 @@ export class SearchEligibleAudienceTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { listId, segmentId, query, filters, limit = 100, offset = 0 } = input;
     
     const where: any = { workspaceId: context.workspaceId, status: "SUBSCRIBED" };
@@ -248,7 +248,7 @@ export class CreateEmailCampaignTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { name, subject, preheaderText: preheader, htmlContent, textContent, fromName, fromEmail, replyTo, listIds, segmentIds, scheduledAt, tags, metadata } = input;
     
     if (!listIds || listIds.length === 0) {
@@ -367,7 +367,7 @@ export class GetDeliveryResultsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { campaignId, status, limit = 100, offset = 0 } = input;
     
     const campaign = await db.emailCampaign.findFirst({
@@ -433,7 +433,7 @@ export class GetDeliveryResultsTool extends BaseTool {
   }
 }
 
-export function registerEmailTools(registry: any) {
+export function registerEmailTools(registry: ToolRegistry) {
   registry.register(new PrepareEmailDraftTool());
   registry.register(new SearchEligibleAudienceTool());
   registry.register(new CreateEmailCampaignTool());
