@@ -526,7 +526,7 @@ export async function createPublishingTarget(
       workspaceId,
       contentPostId,
       socialAccountId,
-      provider: provider as any,
+      provider: provider as SocialProvider,
       status: "DRAFT",
       uploadMetadata: normalizePostMetadata(provider, metadata) as Prisma.InputJsonObject,
     },
