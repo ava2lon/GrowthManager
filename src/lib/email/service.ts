@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import {db} from "@/lib/db";
 import {encryptIntegrationCredentials, decryptIntegrationCredentials} from "@/lib/integration-crypto";
 import {getEmailProvider, ResendProvider, SendEmailInput} from "./providers";
