@@ -2,10 +2,17 @@ import type { Prisma } from "@prisma/client";
 import {db} from "@/lib/db";
 import {encryptIntegrationCredentials, decryptIntegrationCredentials} from "@/lib/integration-crypto";
 import {getEmailProvider, ResendProvider, SendEmailInput} from "./providers";
+import type { EmailWebhookEvent } from "./providers";
 import {EmailDeliveryStatus} from "@prisma/client";
 import {generateUnsubscribeToken, verifyUnsubscribeToken} from "./tokens";
 import {nanoid} from "nanoid";
 
+function toPrismaJsonValue(value: unknown): Prisma.InputJsonValue {
+  const serialized = JSON.stringify(value);
+  if (serialized === undefined) return {};
+  const parsed: unknown = JSON.parse(serialized);
+  return parsed === null ? Prisma.JsonNull : parsed as Prisma.InputJsonValue;
+}
 export interface CreateEmailListInput {
   workspaceId: string;
   name: string;
@@ -624,7 +631,7 @@ export async function processEmailWebhook(workspaceId: string, integrationId: st
       email: email.toLowerCase(),
       messageId,
       timestamp,
-      rawPayload: rawPayload as any,
+      rawPayload: toPrismaJsonValue(rawPayload),
       processedAt: new Date(),
     },
   });
@@ -646,7 +653,8 @@ export async function processEmailWebhook(workspaceId: string, integrationId: st
   if (!delivery) return;
 
   const provider = getEmailProvider("resend")!;
-  const newStatus = provider.getDeliveryStatus({eventType, email, messageId, timestamp, rawPayload, providerSpecific: {}} as any);
+  const webhookEvent: EmailWebhookEvent = {eventType, email, messageId, timestamp, rawPayload, providerSpecific: {}};
+  const newStatus = provider.getDeliveryStatus(webhookEvent);
 
   if (!newStatus) return;
 
