@@ -61,7 +61,7 @@ export class PrepareEmailDraftTool extends BaseTool {
         textContent: textContent || htmlContent.replace(/<[^>]*>/g, ""),
         fromName: fromName || "GrowthManager",
         fromEmail: fromEmail || "noreply@growthmanager.app",
-        replyTo,
+        replyToEmail: replyTo,
         status: "DRAFT",
         
         metadata: { ...metadata, agentId: context.agentId, createdBy: context.userId },
@@ -401,7 +401,7 @@ export class GetDeliveryResultsTool extends BaseTool {
           openedAt: true,
           clickedAt: true,
           bounceType: true,
-          errorMessage: true,
+          lastErrorMessage: true,
         },
       }),
       db.emailDelivery.count({ where }),
