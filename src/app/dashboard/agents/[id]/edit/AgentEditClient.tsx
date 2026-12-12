@@ -22,6 +22,18 @@ const MODEL_PROVIDERS = [
 
 const STATUSES = ["ACTIVE", "ARCHIVED", "DISABLED"];
 
+
+type ModelSettingsForm = { temperature: number; maxTokens: number; [key: string]: unknown };
+
+function parseModelSettings(value: AIAgent["modelSettings"]): ModelSettingsForm {
+  const settings = typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+  return {
+    ...settings,
+    temperature: typeof settings.temperature === "number" ? settings.temperature : 0.7,
+    maxTokens: typeof settings.maxTokens === "number" ? settings.maxTokens : 4000,
+  };
+}
+
 interface AgentEditClientProps {
   agent: AIAgent;
   workspaceId: string;
@@ -40,7 +52,7 @@ export default function AgentEditClient({ agent, workspaceId }: AgentEditClientP
     purpose: agent.purpose,
     modelProvider: agent.modelProvider,
     modelName: agent.modelName,
-    modelSettings: agent.modelSettings || { temperature: 0.7, maxTokens: 4000 },
+    modelSettings: parseModelSettings(agent.modelSettings),
     enabledTools: agent.enabledTools || [],
     maxSteps: agent.maxSteps,
     maxDurationSeconds: agent.maxDurationSeconds,
