@@ -187,7 +187,7 @@ export async function PATCH(
       });
 
       if (!existing) {
-        return "NOT_FOUND";
+        throw new Error("NOT_FOUND");
       }
 
       // Verify group belongs to project if provided
@@ -303,7 +303,7 @@ export async function DELETE(
       });
 
       if (!existing) {
-        return "NOT_FOUND";
+        throw new Error("NOT_FOUND");
       }
 
       await tx.sEOKeyword.delete({where: {id: keywordId}});
@@ -334,6 +334,7 @@ export async function DELETE(
       {headers: {"Cache-Control": "no-store", "X-Request-Id": requestId}}
     );
   } catch (e) {
+    if (e instanceof Error && e.message === "GROUP_NOT_FOUND") return apiErrorResponse("NOT_FOUND", "Keyword group not found.", 404, requestId);
     if (e instanceof Error && e.message === "NOT_FOUND") return apiErrorResponse("NOT_FOUND", "Keyword not found.", 404, requestId);
     if (idempotencyRecordId && idempotencyWorkspaceId) {
       try {
