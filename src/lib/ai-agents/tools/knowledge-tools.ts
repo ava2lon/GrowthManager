@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const searchKnowledgeInputSchema = {
   type: "object" as const,
@@ -58,7 +58,7 @@ export class SearchKnowledgeTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { query, sourceIds, topK = 5, similarityThreshold = 0.7, filters } = input;
     
     const agent = await db.aIAgent.findFirst({
@@ -195,7 +195,7 @@ export class IngestDocumentTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
     const { sourceId, title, content, metadata, mimeType, externalId } = input;
     
     const source = await db.aIAgentKnowledgeSource.findFirst({
@@ -280,7 +280,7 @@ export class IngestDocumentTool extends BaseTool {
   }
 }
 
-export function registerKnowledgeTools(registry: any) {
+export function registerKnowledgeTools(registry: ToolRegistry) {
   registry.register(new SearchKnowledgeTool());
   registry.register(new IngestDocumentTool());
 }
