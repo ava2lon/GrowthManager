@@ -64,7 +64,7 @@ export interface ToolExecutionResult {
   idempotencyKey?: string;
 }
 
-export abstract class BaseTool {
+export abstract class BaseTool<TInput = unknown> {
   abstract readonly definition: ToolDefinition;
 
   async execute(input: unknown, context: ToolExecutionContext): Promise<ToolExecutionResult> {
@@ -88,15 +88,15 @@ export abstract class BaseTool {
     }
   }
 
-  protected validateInput(input: unknown): unknown {
-    return input;
+  protected validateInput(input: unknown): TInput {
+    return input as TInput;
   }
 
   protected validateOutput(output: unknown): unknown {
     return output;
   }
 
-  protected abstract run(input: unknown, context: ToolExecutionContext): Promise<unknown>;
+  protected abstract run(input: TInput, context: ToolExecutionContext): Promise<unknown>;
 
   protected async checkPermission(context: ToolExecutionContext, permission: string): Promise<boolean> {
     const membership = await db.workspaceMembership.findUnique({
