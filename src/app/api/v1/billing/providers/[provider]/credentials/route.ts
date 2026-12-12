@@ -45,6 +45,7 @@ export async function PUT(
     if (!providerResult.success) {
       return apiErrorResponse("NOT_FOUND", "Unknown provider.", 404, requestId);
     }
+    const providerUpper = providerResult.data;
 
     const body = await request.json();
 
