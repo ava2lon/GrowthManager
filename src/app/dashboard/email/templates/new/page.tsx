@@ -80,12 +80,12 @@ export default async function NewTemplatePage() {
           <p className="mt-1 text-sm text-slate-500">Use these placeholders in your content. They&apos;ll be replaced with contact data when sending.</p>
           <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {[
-              {key: "{{contactEmail}}", desc: "Contact&apos;s email address"},
-              {key: "{{contactFirstName}}", desc: "Contact&apos;s first name"},
-              {key: "{{contactLastName}}", desc: "Contact's last name"},
-              {key: "{{contactFullName}}", desc: "Contact's full name"},
-              {key: "{{contactCompany}}", desc: "Contact's company"},
-              {key: "{{contactJobTitle}}", desc: "Contact's job title"},
+              {key: "{{contactEmail}}", desc: "Contact’s email address"},
+              {key: "{{contactFirstName}}", desc: "Contact’s first name"},
+              {key: "{{contactLastName}}", desc: "Contact’s last name"},
+              {key: "{{contactFullName}}", desc: "Contact’s full name"},
+              {key: "{{contactCompany}}", desc: "Contact’s company"},
+              {key: "{{contactJobTitle}}", desc: "Contact’s job title"},
               {key: "{{workspaceName}}", desc: "Your workspace name"},
               {key: "{{unsubscribeUrl}}", desc: "Unsubscribe link"},
               {key: "{{preferencesUrl}}", desc: "Email preferences link"},
