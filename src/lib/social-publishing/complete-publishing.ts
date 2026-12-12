@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
+import type { SocialProvider } from "@prisma/client";
 
 /**
  * Provider capability matrix - defines what each provider supports
