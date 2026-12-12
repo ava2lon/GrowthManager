@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const searchKnowledgeInputSchema = {
   type: "object" as const,
@@ -13,9 +13,9 @@ const searchKnowledgeInputSchema = {
   },
   required: ["query"],
   additionalProperties: false,
-};
+} as const;
 
-export class SearchKnowledgeTool extends BaseTool {
+export class SearchKnowledgeTool extends BaseTool<InferJsonSchema<typeof searchKnowledgeInputSchema>> {
   readonly definition = {
     name: "knowledge.search",
     displayName: "Search Knowledge Base",
@@ -58,7 +58,7 @@ export class SearchKnowledgeTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof searchKnowledgeInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { query, sourceIds, topK = 5, similarityThreshold = 0.7, filters } = input;
     
     const agent = await db.aIAgent.findFirst({
@@ -164,9 +164,9 @@ const ingestDocumentInputSchema = {
   },
   required: ["sourceId", "title", "content"],
   additionalProperties: false,
-};
+} as const;
 
-export class IngestDocumentTool extends BaseTool {
+export class IngestDocumentTool extends BaseTool<InferJsonSchema<typeof ingestDocumentInputSchema>> {
   readonly definition = {
     name: "knowledge.ingestDocument",
     displayName: "Ingest Document",
@@ -195,7 +195,7 @@ export class IngestDocumentTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: Record<string, unknown>, context: ToolExecutionContext): Promise<unknown> {
+  protected async run(input: InferJsonSchema<typeof ingestDocumentInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { sourceId, title, content, metadata, mimeType, externalId } = input;
     
     const source = await db.aIAgentKnowledgeSource.findFirst({
