@@ -119,3 +119,37 @@ Targeted route inspection confirms that route-file count alone overstates produc
 ## Remediation boundary
 
 The first code fix addresses the current production build-blocking `any` cast only. It does not convert the social analytics placeholder into real analytics and does not claim email automation UI completeness. Those remain explicit remediation tasks. No mock metrics, fake API success, or dummy records were introduced.
+
+
+## Live Supabase / production database audit (read-only, 2026-12-31)
+
+Existing project verified: `GrowthManager`, ref `gniwqrdapyeshgcjfzie`, region `eu-west-2`, PostgreSQL `17.11.0.003`, status `ACTIVE_HEALTHY`. No database writes were made.
+
+### Live schema and migration state
+
+- 148 public tables; all 148 have RLS enabled.
+- 0 policies exist across the 148 public tables.
+- Supabase grants show `anon`, `authenticated`, and `service_role` have table privileges on all 148 tables. With RLS enabled and no policies, `anon` and `authenticated` requests are fail-closed for those tables. The database inspection connection is `postgres` with `BYPASSRLS`; the application's production connection role still needs separate verification.
+- 17 expected objects/columns checked against the earlier schema drift list are present, including `lastExecutionSyncCursor`, escalation fields, `ContentPost.archivedAt`, Phase 3/4 tables, and website tracking tables.
+- Exact SHA-256 checksum of repository migration `20261212080000_reconcile_prisma_schema` is `fe3e59ed6f3b8edc1bcf6906615b501c3a3e940bb4a70d375854756b37f616d5`, which exactly matches the production `public._prisma_migrations.checksum`. The migration is recorded finished on 2026-12-12; no rollback timestamp.
+- Repository contains 50 Prisma migration directories. 49 have successful production history entries; one repository migration has no production history row: `20261107170000_add_n8n_settings_fields`.
+- That pending migration adds `Integration.syncEnabled`, `Integration.syncIntervalMinutes`, and `Integration.retentionDays`. Read-only inspection confirms all three columns are absent from the live `Integration` table. `Integration.lastExecutionSyncCursor` is present. This is confirmed remaining schema drift and a pending additive migration, not an already-applied migration.
+- The pending migration SQL only adds those three columns with defaults (false, 60, and 30). It is backward-compatible at the DDL level, but must still be applied through the reviewed production migration workflow after backup/PITR verification and approval. Do not insert or edit `_prisma_migrations` manually.
+
+### Supabase advisor findings
+
+- Security advisor: one INFO-level lint category, 148 findings of `rls_enabled_no_policy`. This is consistent with the zero-policy state above; because RLS is enabled and no policies exist, it denies access through RLS-enforced client roles rather than granting rows. Validate the application's production DB role and server-side tenant authorization before treating this as fully safe.
+- Performance advisor: 127 unindexed foreign-key findings and 358 unused-index findings, all INFO-level. Do not drop indexes based solely on low observed usage; review query plans, workload, FK delete/update patterns, and index definitions before changing them.
+
+### Database remediation gates
+
+- [x] Identify the existing GrowthManager Supabase project; confirm it is active.
+- [x] Read-only inspect public tables, RLS state, policy count, selected schema objects, and Prisma migration ledger.
+- [x] Verify the exact checksum of the December 12 schema-recovery migration against production.
+- [x] Identify the single pending repository migration and its missing live columns.
+- [ ] Verify a fresh Supabase backup/PITR restore point with the project owner.
+- [ ] Verify the production migration workflow's `PRODUCTION_DIRECT_URL` secret and environment approval without exposing values.
+- [ ] Apply `20261107170000_add_n8n_settings_fields` through the approved workflow only after the backup gate.
+- [ ] Re-run Prisma migration status and read-only schema checks after application.
+- [ ] Verify the production app connection role and tenant isolation strategy; no public RLS policies currently exist.
+- [ ] Review and prioritize the 127 unindexed foreign-key findings and 358 unused-index findings with workload evidence.
