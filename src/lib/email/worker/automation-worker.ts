@@ -226,25 +226,15 @@ async function executeAction(
     }
 
     case "WEBHOOK": {
-      const url = typeof action.config.url === "string" ? action.config.url : "";
-      const method = typeof action.config.method === "string" ? action.config.method : "POST";
-      const headers = isStringRecord(action.config.headers) ? action.config.headers : {};
-      const payload = action.config.payload ?? {};
-      if (!url) return {success: false, error: "Webhook URL is required."};
-      try {
-        const target = new URL(url);
-        if (target.protocol !== "https:" && target.protocol !== "http:") {
-          return {success: false, error: "Webhook URL must use HTTP or HTTPS."};
-        }
-        await fetch(target, {
-          method,
-          headers: {"Content-Type": "application/json", ...headers},
-          body: JSON.stringify(payload),
-        });
-        return {success: true};
-      } catch {
-        return {success: false, error: "Webhook failed"};
-      }
+      // Arbitrary tenant-configured destinations create an SSRF boundary. A
+      // protocol check alone does not prevent access to loopback, private,
+      // link-local, metadata, or DNS-rebinding targets. Keep this action
+      // fail-closed until outbound requests use a reviewed destination policy
+      // with DNS/IP pinning and redirect validation.
+      return {
+        success: false,
+        error: "Webhook actions are temporarily disabled until secure outbound destination controls are available.",
+      };
     }
 
     default:
