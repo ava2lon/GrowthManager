@@ -1,5 +1,6 @@
 import Link from "next/link";
-import {Plus, Zap, Play, Pause, Search, MoreHorizontal, Edit2, Trash2, Settings} from "lucide-react";
+import {Plus, Zap, Settings} from "lucide-react";
+import { AutomationStatusButton } from "./automation-status-button";
 import {requireWorkspaceContext} from "@/lib/workspace";
 import {hasMinimumWorkspaceRole} from "@/lib/workspace-access";
 import {db} from "@/lib/db";
@@ -137,30 +138,15 @@ export default async function AutomationsPage() {
                       </Link>
                       {canManage && (
                         <>
-                          <Link
-                            href={`/dashboard/email/automations/${automation.id}/edit`}
-                            className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition"
-                            title="Edit"
-                          >
-                            <Edit2 size={16} />
-                          </Link>
                           {automation.status === "ACTIVE" && (
-                            <button className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition" title="Pause">
-                              <Pause size={16} />
-                            </button>
+                            <AutomationStatusButton automationId={automation.id} status="ACTIVE" nextStatus="PAUSED" />
                           )}
-                          {automation.status === "PAUSED" && (
-                            <button className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition" title="Activate">
-                              <Play size={16} />
-                            </button>
+                          {(automation.status === "PAUSED" || automation.status === "DRAFT") && (
+                            <AutomationStatusButton automationId={automation.id} status={automation.status as "PAUSED" | "DRAFT"} nextStatus="ACTIVE" />
                           )}
-                          <Link
-                            href={`/dashboard/email/automations/${automation.id}/delete`}
-                            className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-red-600 transition"
-                            title="Delete"
-                          >
-                            <Trash2 size={16} />
-                          </Link>
+                          {automation.status !== "ARCHIVED" && (
+                            <AutomationStatusButton automationId={automation.id} status={automation.status as "DRAFT" | "ACTIVE" | "PAUSED"} nextStatus="ARCHIVED" />
+                          )}
                         </>
                       )}
                     </div>

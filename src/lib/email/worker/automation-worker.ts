@@ -19,11 +19,6 @@ function parseEmailProviderCredentials(value: unknown): EmailProviderCredentials
   return value as EmailProviderCredentials;
 }
 
-function isStringRecord(value: unknown): value is Record<string, string> {
-  return typeof value === "object" && value !== null && !Array.isArray(value) &&
-    Object.values(value).every((entry) => typeof entry === "string");
-}
-
 function toPrismaJsonObject(value: Record<string, unknown>): Prisma.InputJsonObject {
   const serialized = JSON.stringify(value);
   if (serialized === undefined) return {};
@@ -146,10 +141,7 @@ async function executeAction(
     }
 
     case "DELAY": {
-      const {amount, unit} = action.config as {amount: number; unit: "minutes" | "hours" | "days"};
-      const ms = unit === "minutes" ? amount * 60 * 1000 : unit === "hours" ? amount * 60 * 60 * 1000 : amount * 24 * 60 * 60 * 1000;
-      await new Promise(resolve => setTimeout(resolve, Math.min(ms, 30000))); // Cap at 30s for worker
-      return {success: true};
+      return {success: false, error: "Delay actions must be scheduled by the automation worker."};
     }
 
     case "ADD_TAG": {
@@ -201,34 +193,43 @@ async function executeAction(
     }
 
     case "UPDATE_CONTACT": {
-      const {fields} = action.config as {fields: Record<string, unknown>};
-      await db.contact.update({
-        where: {id: context.contactId, workspaceId},
-        data: fields,
+      const fields = action.config.fields;
+      if (!isRecord(fields)) return {success: false, error: "Contact update fields must be an object."};
+
+      // Automation payloads are workspace-authored JSON. Never pass them directly to
+      // Prisma: that would allow immutable ownership/audit fields to be overwritten.
+      const allowedFields = new Set([
+        "firstName", "lastName", "companyName", "jobTitle", "email", "phone",
+        "secondaryEmail", "secondaryPhone", "address", "city", "state",
+        "postalCode", "country", "website", "linkedinUrl", "twitterHandle",
+        "notes", "timezone", "language", "avatarUrl",
+      ]);
+      const entries = Object.entries(fields);
+      if (entries.length === 0 || entries.some(([key, value]) =>
+        !allowedFields.has(key) || (typeof value !== "string" && value !== null)
+      )) {
+        return {success: false, error: "Contact update contains unsupported fields or values."};
+      }
+
+      const safeFields = Object.fromEntries(entries) as Prisma.ContactUpdateManyMutationInput;
+      const updated = await db.contact.updateMany({
+        where: {id: context.contactId, workspaceId, isDeleted: false},
+        data: safeFields,
       });
+      if (updated.count !== 1) return {success: false, error: "Contact was not found in this workspace."};
       return {success: true};
     }
 
     case "WEBHOOK": {
-      const url = typeof action.config.url === "string" ? action.config.url : "";
-      const method = typeof action.config.method === "string" ? action.config.method : "POST";
-      const headers = isStringRecord(action.config.headers) ? action.config.headers : {};
-      const payload = action.config.payload ?? {};
-      if (!url) return {success: false, error: "Webhook URL is required."};
-      try {
-        const target = new URL(url);
-        if (target.protocol !== "https:" && target.protocol !== "http:") {
-          return {success: false, error: "Webhook URL must use HTTP or HTTPS."};
-        }
-        await fetch(target, {
-          method,
-          headers: {"Content-Type": "application/json", ...headers},
-          body: JSON.stringify(payload),
-        });
-        return {success: true};
-      } catch {
-        return {success: false, error: "Webhook failed"};
-      }
+      // Arbitrary tenant-configured destinations create an SSRF boundary. A
+      // protocol check alone does not prevent access to loopback, private,
+      // link-local, metadata, or DNS-rebinding targets. Keep this action
+      // fail-closed until outbound requests use a reviewed destination policy
+      // with DNS/IP pinning and redirect validation.
+      return {
+        success: false,
+        error: "Webhook actions are temporarily disabled until secure outbound destination controls are available.",
+      };
     }
 
     default:
@@ -246,10 +247,28 @@ export async function processAutomationExecutions(): Promise<{
   let completed = 0;
   let failed = 0;
 
+  // A crashed worker can leave executions RUNNING indefinitely. There is no
+  // lease/heartbeat column yet, so expire old claims to FAILED (never replay
+  // side-effecting actions automatically). A future lease-based retry design
+  // must add an idempotency key per action before retrying these executions.
+  const staleExecutionCutoff = new Date(now.getTime() - 30 * 60 * 1000);
+  const expiredClaims = await db.emailAutomationExecution.updateMany({
+    where: {
+      status: "RUNNING",
+      startedAt: {lt: staleExecutionCutoff},
+    },
+    data: {
+      status: "FAILED",
+      errorMessage: "Execution claim expired after worker interruption; automatic replay was prevented to avoid duplicate side effects.",
+      completedAt: now,
+    },
+  });
+  failed += expiredClaims.count;
+
   // Find pending automation executions
   const executions = await db.emailAutomationExecution.findMany({
     where: {
-      status: {in: ["PENDING", "RUNNING"]},
+      status: "PENDING",
       automation: {status: "ACTIVE"},
     },
     take: BATCH_SIZE,
@@ -281,7 +300,25 @@ export async function processAutomationExecutions(): Promise<{
 
   for (const execution of executions) {
     const workspaceId = execution.workspaceId;
-    
+    const storedContext = isRecord(execution.contextJson) ? execution.contextJson : {};
+    const resumeAtValue = storedContext.__growthManagerResumeAt;
+    if (typeof resumeAtValue === "string") {
+      const resumeAt = Date.parse(resumeAtValue);
+      if (Number.isFinite(resumeAt) && resumeAt > now.getTime()) continue;
+    }
+
+    // Claim each due queued execution exactly once. Check the persisted delay
+    // before claiming so future executions remain PENDING for the next poll.
+    const claim = await db.emailAutomationExecution.updateMany({
+      where: {id: execution.id, workspaceId, status: "PENDING"},
+      data: {status: "RUNNING"},
+    });
+    if (claim.count !== 1) continue;
+
+    const triggerContext = Object.fromEntries(
+      Object.entries(storedContext).filter(([key]) => key !== "__growthManagerResumeAt")
+    );
+
     // Check frequency cap
     if (execution.automation.frequencyCap && execution.automation.frequencyPeriod) {
       const periodStart = new Date();
@@ -297,6 +334,7 @@ export async function processAutomationExecutions(): Promise<{
 
       const recentExecutions = await db.emailAutomationExecution.count({
         where: {
+          id: {not: execution.id},
           automationId: execution.automationId,
           contactId: execution.contactId,
           startedAt: {gte: periodStart},
@@ -340,14 +378,8 @@ export async function processAutomationExecutions(): Promise<{
       continue;
     }
 
-    // Update status to RUNNING
-    await db.emailAutomationExecution.update({
-      where: {id: execution.id, workspaceId},
-      data: {status: "RUNNING"},
-    });
-
     const rawActions: unknown = execution.automation.actionsJson;
-    if (!Array.isArray(rawActions) || !rawActions.every(isAutomationStep)) {
+    if (!Array.isArray(rawActions) || rawActions.length > MAX_EXECUTION_STEPS || !rawActions.every(isAutomationStep)) {
       await db.emailAutomationExecution.update({
         where: { id: execution.id, workspaceId },
         data: { status: "FAILED", errorMessage: "Automation actions have an invalid schema.", completedAt: now },
@@ -358,21 +390,62 @@ export async function processAutomationExecutions(): Promise<{
     const actions: AutomationStep[] = rawActions.filter(isAutomationStep);
     const context: AutomationContext = {
       contactId: execution.contactId,
-      triggerData: (execution.contextJson as Record<string, unknown>) || {},
+      triggerData: triggerContext,
       variables: {
         contactEmail: execution.contact.email,
         contactFirstName: execution.contact.firstName || "",
         contactLastName: execution.contact.lastName || "",
-        ...((execution.contextJson as Record<string, unknown>) || {}),
+        ...triggerContext,
       },
     };
 
     let step = execution.currentStep;
     let hasError = false;
+    let deferred = false;
+    let failureMessage = "Action failed";
+    let stepsExecuted = 0;
 
-    while (step < actions.length && step < MAX_EXECUTION_STEPS) {
+    while (step < actions.length && stepsExecuted < MAX_EXECUTION_STEPS) {
+      stepsExecuted++;
       const action = actions[step];
-      
+
+      if (action.type === "DELAY") {
+        const amount = action.config.amount;
+        const unit = action.config.unit;
+        const unitMilliseconds: Record<string, number> = {
+          minutes: 60 * 1000,
+          hours: 60 * 60 * 1000,
+          days: 24 * 60 * 60 * 1000,
+        };
+        if (
+          typeof amount !== "number" ||
+          !Number.isSafeInteger(amount) ||
+          amount < 1 ||
+          amount > 365 ||
+          typeof unit !== "string" ||
+          !Object.hasOwn(unitMilliseconds, unit)
+        ) {
+          hasError = true;
+          failureMessage = "Delay action requires an integer amount from 1 to 365 and a supported time unit.";
+          break;
+        }
+
+        const resumeAt = new Date(now.getTime() + amount * unitMilliseconds[unit]);
+        await db.emailAutomationExecution.update({
+          where: {id: execution.id, workspaceId},
+          data: {
+            status: "PENDING",
+            currentStep: step + 1,
+            contextJson: toPrismaJsonObject({
+              ...triggerContext,
+              __growthManagerResumeAt: resumeAt.toISOString(),
+            }),
+          },
+        });
+        deferred = true;
+        break;
+      }
+
       if (action.type === "CONDITION") {
         const condition = action.config as Record<string, unknown>;
         const result = await evaluateCondition(condition, context);
@@ -380,16 +453,22 @@ export async function processAutomationExecutions(): Promise<{
           // Skip to next action or exit based on config
           const {elseAction} = condition as {elseAction?: number};
           if (elseAction !== undefined) {
+            if (!Number.isInteger(elseAction) || elseAction < 0 || elseAction > actions.length) {
+              hasError = true;
+              failureMessage = "Condition action has an invalid elseAction step index.";
+              break;
+            }
             step = elseAction;
             continue;
-          } else {
-            break; // Exit automation
           }
+          step = actions.length;
+          break; // A false condition without an else branch ends the automation.
         }
       } else {
         const result = await executeAction(action, context, provider, credentials, workspaceId);
         if (!result.success) {
           hasError = true;
+          failureMessage = result.error ?? "Action failed";
           break;
         }
       }
@@ -403,10 +482,19 @@ export async function processAutomationExecutions(): Promise<{
       });
     }
 
+    if (deferred) {
+      processed++;
+      continue;
+    }
+    if (!hasError && step < actions.length && stepsExecuted >= MAX_EXECUTION_STEPS) {
+      hasError = true;
+      failureMessage = "Automation exceeded its maximum execution step count.";
+    }
+
     if (hasError) {
       await db.emailAutomationExecution.update({
         where: {id: execution.id, workspaceId},
-        data: {status: "FAILED", errorMessage: "Action failed", completedAt: now},
+        data: {status: "FAILED", errorMessage: failureMessage, completedAt: now},
       });
       failed++;
     } else if (step >= actions.length) {
@@ -416,7 +504,7 @@ export async function processAutomationExecutions(): Promise<{
       });
       await db.emailAutomation.update({
         where: {id: execution.automationId, workspaceId},
-        data: {executionCount: {increment: 1}, lastExecutedAt: now},
+        data: {lastExecutedAt: now},
       });
       completed++;
     } else {
@@ -432,6 +520,33 @@ export async function processAutomationExecutions(): Promise<{
   return {processed, completed, failed};
 }
 
+const entryCriteriaSchema: z.ZodType<unknown> = z.lazy(() =>
+  z.union([
+    z.object({
+      field: z.string().min(1).max(128),
+      operator: z.enum(["equals", "not_equals", "contains", "not_contains", "greater_than", "less_than", "exists"]),
+      value: z.unknown().optional(),
+    }).strict(),
+    z.object({
+      logic: z.enum(["AND", "OR"]).default("AND"),
+      conditions: z.array(entryCriteriaSchema).min(1).max(25),
+    }).strict(),
+  ])
+);
+
+async function matchesEntryCriteria(value: unknown, context: AutomationContext): Promise<boolean> {
+  if (value === null || value === undefined) return true;
+  const parsed = entryCriteriaSchema.safeParse(value);
+  if (!parsed.success) return false;
+  if (isRecord(parsed.data) && Array.isArray(parsed.data.conditions)) {
+    const results = await Promise.all(parsed.data.conditions.map((condition) =>
+      matchesEntryCriteria(condition, context)
+    ));
+    return parsed.data.logic === "OR" ? results.some(Boolean) : results.every(Boolean);
+  }
+  return evaluateCondition(parsed.data as Record<string, unknown>, context);
+}
+
 export async function triggerAutomation(
   workspaceId: string,
   triggerType: string,
@@ -441,31 +556,62 @@ export async function triggerAutomation(
   const parsedTriggerType = z.nativeEnum(EmailAutomationTriggerType).safeParse(triggerType);
   if (!parsedTriggerType.success) return 0;
 
-  const automations = await db.emailAutomation.findMany({
-    where: {
-      workspaceId,
-      triggerType: parsedTriggerType.data,
-      status: "ACTIVE",
-    },
-    select: {id: true},
+  const contact = await db.contact.findFirst({
+    where: {id: contactId, workspaceId, isDeleted: false},
+    select: {id: true, email: true, firstName: true, lastName: true},
   });
+  if (!contact) return 0;
+
+  const automations = await db.emailAutomation.findMany({
+    where: {workspaceId, triggerType: parsedTriggerType.data, status: "ACTIVE"},
+    select: {id: true, entryCriteriaJson: true, maxExecutions: true},
+  });
+
+  const context: AutomationContext = {
+    contactId,
+    triggerData,
+    variables: {
+      contactEmail: contact.email,
+      contactFirstName: contact.firstName || "",
+      contactLastName: contact.lastName || "",
+      ...triggerData,
+    },
+  };
 
   let triggered = 0;
   for (const automation of automations) {
-    // Check entry criteria if defined
-    // For now, trigger all matching automations
-    
-    await db.emailAutomationExecution.create({
-      data: {
-        workspaceId,
-        automationId: automation.id,
-        contactId,
-        status: "PENDING",
-        currentStep: 0,
-        contextJson: toPrismaJsonObject(triggerData),
-      },
+    if (!await matchesEntryCriteria(automation.entryCriteriaJson, context)) continue;
+
+    // Reserve the execution slot and enqueue atomically. The conditional
+    // increment prevents concurrent trigger events exceeding maxExecutions.
+    const created = await db.$transaction(async (tx) => {
+      const reservation = await tx.emailAutomation.updateMany({
+        where: {
+          id: automation.id,
+          workspaceId,
+          status: "ACTIVE",
+          OR: [
+            {maxExecutions: null},
+            {maxExecutions: {gt: tx.emailAutomation.fields.executionCount}},
+          ],
+        },
+        data: {executionCount: {increment: 1}},
+      });
+      if (reservation.count !== 1) return false;
+
+      await tx.emailAutomationExecution.create({
+        data: {
+          workspaceId,
+          automationId: automation.id,
+          contactId,
+          status: "PENDING",
+          currentStep: 0,
+          contextJson: toPrismaJsonObject(triggerData),
+        },
+      });
+      return true;
     });
-    triggered++;
+    if (created) triggered++;
   }
 
   return triggered;

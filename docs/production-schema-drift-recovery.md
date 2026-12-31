@@ -1,83 +1,80 @@
-# Production database schema drift recovery
+# Production database schema status and migration recovery
 
-**Scope:** GrowthManager production PostgreSQL, inspected read-only on 2026-11-11. No production DDL, migration resolution, or data writes were performed during this audit.
+**Project:** GrowthManager Supabase, `gniwqrdapyeshgcjfzie`  
+**Region:** `eu-west-2`  
+**Database:** PostgreSQL 17.11  
+**Latest inspection:** 2026-12-31  
+**Inspection mode:** Read-only. No Prisma migration or application schema DDL was run during this audit.
 
-## Verified migration state
+## Current verified production state
 
-The latest successful row in `public._prisma_migrations` is:
+The December 12, 2026 schema-recovery migration is already applied in production:
 
-`20261108113000_social_incident_acknowledgement`
+- Migration: `20261212080000_reconcile_prisma_schema`
+- `finished_at`: 2026-12-12
+- `rolled_back_at`: NULL
+- All 50 successfully applied repository Prisma migration files were independently SHA-256 checked against their production `public._prisma_migrations.checksum` values; all 50 match.
 
-The repository contains eight later migrations:
+Production has **50 successfully applied Prisma migrations**. The repository branch contains 51 Prisma migrations. Exactly one repository migration is still pending:
 
-1. `20261108120000_n8n_execution_sync_cursor`
-2. `20261108123000_automation_alert_fair_scheduler`
-3. `20261108230000_social_analytics_retry_ledger`
-4. `20261111130000_bounded_automation_alert_escalations`
-5. `20261111150000_bounded_social_incident_escalations`
-6. `20261111170000_phase3_content_campaign_management`
-7. `20261111180000_phase4_ai_content_growth_assistant`
-8. `20261111190000_website_tracking`
+`20261107170000_add_n8n_settings_fields`
 
-These migration names were absent from the inspected migration history. The migration sequence is not simply the three feature migrations: the four operational migrations before Phase 3 must also be accounted for.
+The pending migration adds three columns to `public.Integration`:
 
-## Confirmed schema drift
+| Column | Type | Default | Live state |
+|---|---|---|---|
+| `syncEnabled` | BOOLEAN NOT NULL | `false` | Missing |
+| `syncIntervalMinutes` | INTEGER NOT NULL | `60` | Missing |
+| `retentionDays` | INTEGER NOT NULL | `30` | Missing |
 
-Read-only inspection of `information_schema`, `pg_type`, and `_prisma_migrations` confirmed:
+Read-only inspection confirms the three columns are absent and `Integration.lastExecutionSyncCursor` is present. The pending migration is additive and preserves existing rows; PostgreSQL applies the defaults to existing records.
 
-| Object | Expected effect | Live state |
-|---|---|---|
-| `Integration.lastExecutionSyncCursor` | n8n sync cursor | Missing |
-| `AutomationAlertPolicy.lastEvaluatedAt` | fair scheduler timestamp | Present |
-| `AutomationAlertPolicy.lastEscalationAt` | bounded escalation timestamp | Present |
-| `AutomationAlertEvent.escalationRecipientCursor` | escalation recipient cursor | Missing |
-| `AutomationAlertEvent.escalatedAt` | escalation timestamp | Missing |
-| `WorkspaceIncident.escalationRecipientCursor` | incident escalation cursor | Missing |
-| `SocialAnalyticsRetry` | retry ledger table | Missing |
-| Phase 3 ContentPost fields | content workflow and archive metadata | Missing |
-| Phase 3 Campaign fields | description, budget, audience | Missing |
-| `MediaFolder` | media folder table | Missing |
-| `CampaignSocialAccount` | campaign/account join table | Missing |
-| MediaAsset folder metadata | folderId, tags, url | Missing |
-| `Brand.industry` and `Brand.targetAudience` | Phase 4 brand context | **Present already** |
-| `WorkspaceAISettings`, `WorkspaceAIUsage`, `AIGeneration` | Phase 4 AI persistence | Missing |
-| Website tracking enum and five tables | website analytics | Missing |
+## Schema recovery status
 
-The current production error digests independently reported missing `ContentPost.archivedAt`, `MediaFolder`, `Campaign.description`, `AutomationAlertEvent.escalationRecipientCursor`, and `Integration.lastExecutionSyncCursor`. The website table failure was also observed in runtime errors.
+The December 12 recovery migration created the schema objects that were missing during the November 11 inspection. The following previously missing objects/fields were rechecked and are now present:
 
-## Duplicate-object hazards
+- `Integration.lastExecutionSyncCursor`
+- `AutomationAlertEvent.escalationRecipientCursor` and `escalatedAt`
+- `WorkspaceIncident.escalationRecipientCursor`
+- `SocialAnalyticsRetry`
+- Phase 3 content, campaign, media-folder, and campaign-social-account objects
+- `Brand.industry` and `Brand.targetAudience`
+- Phase 4 AI settings, usage, and generation tables
+- Website tracking enum and tables
+- The other selected schema objects checked in the audit (17/17 present).
 
-- Phase 4 originally attempted to add `Brand.industry` and `Brand.targetAudience`, although both columns already exist in production.
-- `AutomationAlertPolicy.lastEvaluatedAt` and `lastEscalationAt` also exist even though the migrations that introduce them are absent from the recorded migration history.
-- This is evidence of partial schema application / migration-history drift. It is not safe to infer that an absent migration record means every statement in that migration is absent.
-- The later migration SQL is now guarded for repeatable additions: enums, columns, tables, indexes, and named foreign-key constraints use existence checks. These guards avoid duplicate-object failures while allowing missing objects to be created.
-- `CREATE TABLE IF NOT EXISTS` does not repair an already-existing but structurally incomplete table. The current inspection found the newly introduced Phase 3/4/website tables absent, so the guarded create path is applicable to those tables. Re-run the full schema audit before production approval.
+The earlier November 11 report below is historical. Its eight-migration recovery sequence must not be replayed or treated as the current production state. The current production state is 50 successful Prisma migrations, including the verified December 12 reconciliation migration, with only the n8n settings migration pending.
 
-## Data preservation
+## Production migration safety gate
 
-The recovery migrations only add schema objects and preserve the existing rows. The Phase 3 migration retains its existing MediaAsset URL backfill for rows where `url IS NULL`; it does not overwrite non-null URLs. No `DROP`, `TRUNCATE`, table replacement, or destructive type conversion is part of this recovery.
+Do not run the pending migration until an authorized owner confirms a fresh Supabase managed backup/PITR restore point and the GitHub production environment approval is available.
 
-## Required pre-deployment checks
+Before applying:
 
-1. Confirm the Supabase project and production database target.
-2. Take a fresh managed backup / PITR restore point and verify its completion and restore availability. Record its timestamp and identifier in the change record.
+1. Confirm the target remains project `gniwqrdapyeshgcjfzie`.
+2. Verify a fresh backup/PITR restore point, completion time, and restore availability. Record the backup reference in the change record.
 3. Confirm no other migration process is running.
-4. Run `npx prisma migrate status` against the production migration connection and save the output.
-5. Run the read-only schema audit again. Verify existing Brand and AutomationAlertPolicy columns and check all indexes / constraints by definition, not name alone.
-6. Review every pending migration diff in this branch.
-7. Obtain the GitHub `production-migrations` environment approval from an authorized reviewer.
-8. Dispatch `.github/workflows/production-migrations.yml` only after the backup verification is explicitly attested.
-9. After migration deploy, rerun the schema audit, `npx prisma migrate status`, and the production smoke tests for login, workspace dashboard, brands, content/campaigns, AI settings, and website tracking.
+4. Verify the GitHub `production-migrations` environment approval and `PRODUCTION_DIRECT_URL` secret are configured. Never print or expose the secret.
+5. Review the pending migration SQL and confirm it only adds the three Integration columns listed above.
+6. Dispatch `.github/workflows/production-migrations.yml` with the explicit backup attestation only after the owner confirms the backup.
+7. After deployment, rerun `prisma migrate status`, verify the migration ledger, inspect all three column definitions/defaults, and smoke-test the n8n settings page.
 
-## Failure and rollback procedure
+## Data preservation and failure handling
 
-- The migration workflow stops on the first SQL error (`ON_ERROR_STOP` / Prisma failure) and does not mark a failed migration as applied.
-- Do not use `prisma migrate resolve --applied` to bypass a failed migration. Do not edit `_prisma_migrations` manually.
-- Preserve the failed migration logs and inspect the exact failing statement and live object definition.
-- Because these are additive migrations, the preferred recovery is a forward corrective migration after backup verification. Do not automatically roll back by dropping newly created tables or columns.
-- If application availability or data integrity is threatened, pause application writes / migration activity and restore using the verified Supabase backup/PITR procedure with the database owner. A restore is a deliberate operator action and is not automated by this workflow.
-- Redeploy the last known-good application only if it remains compatible with the database schema. Application rollback does not reverse database migrations.
+- The pending migration uses additive `ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...` statements. It does not drop tables/columns, truncate data, or replace tables.
+- Do not manually insert, update, or delete rows in `public._prisma_migrations`.
+- Do not use `prisma migrate resolve --applied` to bypass the migration. The columns are confirmed absent, so the migration must actually run.
+- If migration execution fails, preserve the logs, inspect the exact failing statement, and stop. Do not continue with later migrations or manually mark the migration applied.
+- Prefer a reviewed forward corrective migration after backup verification. Do not automatically roll back by dropping columns or tables.
+- A database restore is an explicit operator action using the verified Supabase backup/PITR procedure; it is not automated here.
+- Application rollback does not reverse database migrations.
 
-## CI coverage
+## CI migration coverage
 
-The CI migration-recovery test deploys all migrations to a clean PostgreSQL database, inserts representative pre-existing user/workspace/brand/campaign/content/integration rows, replays all eight recovery migrations twice, and asserts the seeded records remain present. This validates clean migration application plus duplicate-safe replay on a populated schema. It is not a substitute for the production preflight, backup, approval, or post-deploy audit.
+The audit remediation branch updates `scripts/test-populated-migration-upgrade.sh` to reconstruct the current 50-entry production ledger, verify the three Integration columns are absent, seed representative existing records, apply the single pending n8n settings migration, and assert the records remain and defaults are applied.
+
+That updated test is pending CI verification. It is not a substitute for production backup, approval, or post-deploy checks.
+
+## Historical November 11 inspection (superseded)
+
+The November 11 inspection found multiple Phase 3/4 and website objects missing, and documented the need to avoid duplicate-object hazards for columns that were already present. The December 12 recovery migration has since been applied and checksum-verified. Retain this history for audit context only; do not use its old eight-migration sequence as the current production migration plan.
