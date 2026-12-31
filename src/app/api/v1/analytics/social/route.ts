@@ -92,6 +92,16 @@ function sumSnapshots(snapshots: Snapshot[], aliases: string[]): number {
   return latestPerSubject(snapshots).reduce((total, snapshot) => total + numericMetric(snapshot.metrics, keys), 0);
 }
 
+function latestPerSubjectAndDate(snapshots: Snapshot[]): Snapshot[] {
+  const unique = new Map<string, Snapshot>();
+  for (const snapshot of snapshots) {
+    const date = snapshot.reportDate.toISOString().slice(0, 10);
+    const key = snapshot.provider + ":" + snapshot.subjectType + ":" + snapshot.subjectId + ":" + date;
+    if (!unique.has(key)) unique.set(key, snapshot);
+  }
+  return [...unique.values()];
+}
+
 function followerCount(snapshot: Snapshot): number | null {
   const value = numericMetric(snapshot.metrics, new Set([
     "followercount", "followerscount", "followers", "subscribercount", "subscriberscount",
@@ -196,7 +206,7 @@ export async function GET(request: Request) {
 
     const mediaSnapshots = snapshots.filter(snapshot => snapshot.subjectType !== "ACCOUNT");
     const accountSnapshots = snapshots.filter(snapshot => snapshot.subjectType === "ACCOUNT");
-    const audienceGrowth = latestPerSubject(accountSnapshots)
+    const audienceGrowth = latestPerSubjectAndDate(accountSnapshots)
       .map(snapshot => ({ provider: snapshot.provider, accountName: snapshot.accountName, date: snapshot.reportDate.toISOString(), followers: followerCount(snapshot) }))
       .filter((point): point is typeof point & { followers: number } => point.followers !== null)
       .sort((a, b) => a.date.localeCompare(b.date));
