@@ -201,11 +201,30 @@ async function executeAction(
     }
 
     case "UPDATE_CONTACT": {
-      const {fields} = action.config as {fields: Record<string, unknown>};
-      await db.contact.update({
-        where: {id: context.contactId, workspaceId},
-        data: fields,
+      const fields = action.config.fields;
+      if (!isRecord(fields)) return {success: false, error: "Contact update fields must be an object."};
+
+      // Automation payloads are workspace-authored JSON. Never pass them directly to
+      // Prisma: that would allow immutable ownership/audit fields to be overwritten.
+      const allowedFields = new Set([
+        "firstName", "lastName", "companyName", "jobTitle", "email", "phone",
+        "secondaryEmail", "secondaryPhone", "address", "city", "state",
+        "postalCode", "country", "website", "linkedinUrl", "twitterHandle",
+        "notes", "timezone", "language", "avatarUrl",
+      ]);
+      const entries = Object.entries(fields);
+      if (entries.length === 0 || entries.some(([key, value]) =>
+        !allowedFields.has(key) || (typeof value !== "string" && value !== null)
+      )) {
+        return {success: false, error: "Contact update contains unsupported fields or values."};
+      }
+
+      const safeFields = Object.fromEntries(entries) as Prisma.ContactUpdateManyMutationInput;
+      const updated = await db.contact.updateMany({
+        where: {id: context.contactId, workspaceId, isDeleted: false},
+        data: safeFields,
       });
+      if (updated.count !== 1) return {success: false, error: "Contact was not found in this workspace."};
       return {success: true};
     }
 
