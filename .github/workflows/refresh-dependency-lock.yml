@@ -1,11 +1,13 @@
 name: Refresh dependency lockfile
 
 on:
-  push:
+  pull_request:
     branches:
-      - audit/remediation-stacked-2026-12-31
+      - fix/build-lint-blockers-round2
+    types: [opened, synchronize, reopened]
     paths:
       - package.json
+      - .github/workflows/refresh-dependency-lock.yml
 
 permissions:
   contents: write
