@@ -250,7 +250,7 @@ export async function processAutomationExecutions(): Promise<{
   // Find pending automation executions
   const executions = await db.emailAutomationExecution.findMany({
     where: {
-      status: {in: ["PENDING", "RUNNING"]},
+      status: "PENDING",
       automation: {status: "ACTIVE"},
     },
     take: BATCH_SIZE,
@@ -282,6 +282,14 @@ export async function processAutomationExecutions(): Promise<{
 
   for (const execution of executions) {
     const workspaceId = execution.workspaceId;
+    // Claim each queued execution exactly once. Concurrent workers may have
+    // read the same batch, but only one can transition PENDING to RUNNING.
+    const claim = await db.emailAutomationExecution.updateMany({
+      where: {id: execution.id, workspaceId, status: "PENDING"},
+      data: {status: "RUNNING"},
+    });
+    if (claim.count !== 1) continue;
+
     const storedContext = isRecord(execution.contextJson) ? execution.contextJson : {};
     const resumeAtValue = storedContext.__growthManagerResumeAt;
     if (typeof resumeAtValue === "string") {
@@ -349,12 +357,6 @@ export async function processAutomationExecutions(): Promise<{
       failed++;
       continue;
     }
-
-    // Update status to RUNNING
-    await db.emailAutomationExecution.update({
-      where: {id: execution.id, workspaceId},
-      data: {status: "RUNNING"},
-    });
 
     const rawActions: unknown = execution.automation.actionsJson;
     if (!Array.isArray(rawActions) || rawActions.length > MAX_EXECUTION_STEPS || !rawActions.every(isAutomationStep)) {
