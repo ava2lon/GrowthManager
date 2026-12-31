@@ -282,20 +282,21 @@ export async function processAutomationExecutions(): Promise<{
 
   for (const execution of executions) {
     const workspaceId = execution.workspaceId;
-    // Claim each queued execution exactly once. Concurrent workers may have
-    // read the same batch, but only one can transition PENDING to RUNNING.
-    const claim = await db.emailAutomationExecution.updateMany({
-      where: {id: execution.id, workspaceId, status: "PENDING"},
-      data: {status: "RUNNING"},
-    });
-    if (claim.count !== 1) continue;
-
     const storedContext = isRecord(execution.contextJson) ? execution.contextJson : {};
     const resumeAtValue = storedContext.__growthManagerResumeAt;
     if (typeof resumeAtValue === "string") {
       const resumeAt = Date.parse(resumeAtValue);
       if (Number.isFinite(resumeAt) && resumeAt > now.getTime()) continue;
     }
+
+    // Claim each due queued execution exactly once. Check the persisted delay
+    // before claiming so future executions remain PENDING for the next poll.
+    const claim = await db.emailAutomationExecution.updateMany({
+      where: {id: execution.id, workspaceId, status: "PENDING"},
+      data: {status: "RUNNING"},
+    });
+    if (claim.count !== 1) continue;
+
     const triggerContext = Object.fromEntries(
       Object.entries(storedContext).filter(([key]) => key !== "__growthManagerResumeAt")
     );
