@@ -77,7 +77,7 @@ export default async function NewTemplatePage() {
         {/* Variables Documentation */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900">Available Variables</h2>
-          <p className="mt-1 text-sm text-slate-500">Use these placeholders in your content. They'll be replaced with contact data when sending.</p>
+          <p className="mt-1 text-sm text-slate-500">Use these placeholders in your content. They&apos;ll be replaced with contact data when sending.</p>
           <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {[
               {key: "{{contactEmail}}", desc: "Contact's email address"},

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { apiErrorResponse, createRequestId, internalApiErrorResponse } from "@/lib/api-response";
-import { requireWorkspaceContext } from "@/lib/workspace";
+import { getWorkspaceContextForApi } from "@/lib/workspace";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-access";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { claimApiIdempotency, releaseApiIdempotencyClaim } from "@/lib/api-idempotency";
@@ -105,7 +105,8 @@ async function readBoundedBody(request: Request, maxBytes: number) {
 }
 
 async function getAgentWorkspaceContext() {
-  const context = await requireWorkspaceContext();
+  const context = await getWorkspaceContextForApi();
+  if (!context) return null;
   if (!hasMinimumWorkspaceRole(context.membership.role, "MEMBER")) return null;
   return context;
 }
@@ -141,7 +142,7 @@ export async function GET(request: Request) {
 
     const { page, limit, search, status, purpose, sortBy, sortOrder } = query.data;
 
-    const where: any = { workspaceId };
+    const where: Prisma.AIAgentWhereInput = { workspaceId };
     if (search) {
       where.OR = [
         { name: { contains: search, mode: "insensitive" } },

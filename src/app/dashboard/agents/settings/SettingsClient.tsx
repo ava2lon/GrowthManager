@@ -22,7 +22,7 @@ export default function SettingsClient({ workspaceId, canManage }: SettingsClien
     defaultMaxTokensPerExecution: 100000,
     defaultMaxToolCallsPerExecution: 50,
     requireApprovalByDefault: true,
-    defaultApprovalRoles: ["ADMIN", "OWNER"],
+    defaultApprovalRoles: ["ADMIN", "OWNER"] as string[],
     approvalExpirationHours: 24,
     enableDelegation: false,
     maxDelegationDepth: 3,
@@ -34,13 +34,13 @@ export default function SettingsClient({ workspaceId, canManage }: SettingsClien
     costAlertThreshold: 80,
     enableUsageAnalytics: true,
     retentionDays: 90,
-    allowedProviders: ["OPENAI", "ANTHROPIC", "GROQ", "OPENROUTER", "CUSTOM"],
-    blockedTools: [],
+    allowedProviders: ["OPENAI", "ANTHROPIC", "GROQ", "OPENROUTER", "CUSTOM"] as string[],
+    blockedTools: [] as string[],
     piiRedaction: true,
     auditLogging: true,
   });
 
-  const handleChange = (field: string, value: any) => {
+  const handleChange = <K extends keyof typeof settings>(field: K, value: (typeof settings)[K]) => {
     setSettings(prev => ({ ...prev, [field]: value }));
     setError("");
   };

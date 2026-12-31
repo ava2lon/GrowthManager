@@ -14,7 +14,7 @@ interface AgentExecutionsClientProps {
 
 export default function AgentExecutionsClient({ agent, canManage, workspaceId }: AgentExecutionsClientProps) {
   const router = useRouter();
-  type AgentExecution = Prisma.AIAgentExecutionGetPayload<{ include: { steps: true; _count: { select: { toolExecutions: true; approvals: true } } } }>;
+  type AgentExecution = Prisma.AIAgentExecutionGetPayload<{ include: { steps: true; _count: { select: { toolExecutions: true; approvals: true; steps: true } } } }>;
   const [executions, setExecutions] = useState<AgentExecution[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -154,10 +154,10 @@ export default function AgentExecutionsClient({ agent, canManage, workspaceId }:
                     <pre className="text-xs text-slate-500 max-w-xs truncate font-mono">{JSON.stringify(execution.input).slice(0, 50)}...</pre>
                   </td>
                   <td className="px-5 py-4 text-sm text-slate-500">{execution.totalTokens?.toLocaleString() || 0}</td>
-                  <td className="px-5 py-4 text-sm text-slate-500">${Number(execution.totalCostUsd || 0).toFixed(4)}</td>
-                  <td className="px-5 py-4 text-sm text-slate-500">{execution.durationMs ? `${execution.durationMs}ms` : "-"}</td>
-                  <td className="px-5 py-4 text-sm text-slate-500">{execution._count?.steps || 0}</td>
-                  <td className="px-5 py-4 text-sm text-slate-500">{new Date(execution.startedAt || execution.createdAt).toLocaleString()}</td>
+                  <td className="px-5 py-4 text-sm text-slate-500">${Number(execution.actualCostUsd || 0).toFixed(4)}</td>
+                  <td className="px-5 py-4 text-sm text-slate-500">{execution.completedAt ? `${Math.max(0, execution.completedAt.getTime() - execution.startedAt.getTime())}ms` : "-"}</td>
+                  <td className="px-5 py-4 text-sm text-slate-500">{execution._count.steps || 0}</td>
+                  <td className="px-5 py-4 text-sm text-slate-500">{new Date(execution.startedAt).toLocaleString()}</td>
                   <td className="px-5 py-4 text-right pr-5">
                     <Link href={`/dashboard/agents/${agent.id}/executions/${execution.id}`} className="inline-flex items-center gap-1 text-sm font-medium text-indigo-600 hover:text-indigo-700">
                       <Eye size={14} /> View

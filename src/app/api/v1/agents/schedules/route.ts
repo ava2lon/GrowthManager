@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { apiErrorResponse, createRequestId, internalApiErrorResponse } from "@/lib/api-response";
 import { requireWorkspaceContext } from "@/lib/workspace";
@@ -116,7 +117,7 @@ export async function GET(request: Request) {
 
     const { agentId, isEnabled, page, limit, sortBy, sortOrder } = query.data;
 
-    const where: any = { workspaceId };
+    const where: Prisma.AIAgentScheduleWhereInput = { workspaceId };
     if (agentId) where.agentId = agentId;
     if (isEnabled !== undefined) where.isEnabled = isEnabled;
 

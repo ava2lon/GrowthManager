@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { apiErrorResponse, createRequestId, internalApiErrorResponse } from "@/lib/api-response";
 import { requireWorkspaceContext } from "@/lib/workspace";
@@ -13,7 +14,6 @@ export const dynamic = "force-dynamic";
 
 const querySchema = z.object({
   agentId: z.string().optional(),
-  periodType: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).optional(),
   periodStart: z.string().optional(),
   periodEnd: z.string().optional(),
   page: z.coerce.number().int().min(1).default(1),
@@ -56,11 +56,10 @@ export async function GET(request: Request) {
     const query = querySchema.safeParse(Object.fromEntries(url.searchParams));
     if (!query.success) return apiErrorResponse("VALIDATION_ERROR", "Invalid query parameters.", 400, requestId);
 
-    const { agentId, periodType, periodStart, periodEnd, page, limit, sortBy, sortOrder } = query.data;
+    const { agentId, periodStart, periodEnd, page, limit, sortBy, sortOrder } = query.data;
 
-    const where: any = { workspaceId };
+    const where: Prisma.AIAgentUsageWhereInput = { workspaceId };
     if (agentId) where.agentId = agentId;
-    if (periodType) where.periodType = periodType;
     if (periodStart || periodEnd) {
       where.periodStart = {};
       if (periodStart) where.periodStart.gte = new Date(periodStart);
@@ -87,6 +86,7 @@ export async function GET(request: Request) {
       where: { workspaceId, agentId: agentId || undefined },
       orderBy: { periodStart: "desc" },
       take: 10,
+      include: { agent: { select: { id: true, name: true } } },
     });
 
     // Calculate workspace totals

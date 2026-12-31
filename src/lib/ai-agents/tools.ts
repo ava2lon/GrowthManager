@@ -1,11 +1,60 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { z } from "zod";
+import { Prisma } from "@prisma/client";
+
+export type InferJsonSchema<S> =
+  S extends { enum: readonly (infer E)[] } ? E :
+  S extends { type: "string" } ? string :
+  S extends { type: "number" | "integer" } ? number :
+  S extends { type: "boolean" } ? boolean :
+  S extends { type: "array"; items: infer I } ? InferJsonSchema<I>[] :
+  S extends { type: "object"; properties: infer P; required: readonly (infer R)[] }
+    ? { [K in keyof P as K extends R ? K : never]: InferJsonSchema<P[K]> } &
+      { [K in keyof P as K extends R ? never : K]?: InferJsonSchema<P[K]> } :
+  S extends { type: "object"; properties: infer P }
+    ? { [K in keyof P]?: InferJsonSchema<P[K]> } :
+  S extends { type: "object" } ? Record<string, unknown> : unknown;
+
+
+export function toPrismaJsonObject(value: Record<string, unknown>): Prisma.InputJsonObject {
+  const normalize = (entry: unknown): Prisma.InputJsonValue | null => {
+    if (entry === null) return null;
+    if (typeof entry === "string" || typeof entry === "boolean") return entry;
+    if (typeof entry === "number") {
+      if (!Number.isFinite(entry)) throw new TypeError("JSON numbers must be finite");
+      return entry;
+    }
+    if (Array.isArray(entry)) {
+      return entry.map((item) => {
+        if (item === undefined) throw new TypeError("JSON arrays cannot contain undefined values");
+        return normalize(item);
+      }) as Prisma.InputJsonArray;
+    }
+    if (typeof entry === "object") {
+      const prototype = Object.getPrototypeOf(entry);
+      if (prototype !== Object.prototype && prototype !== null) {
+        throw new TypeError("Only plain objects can be stored as JSON");
+      }
+      const result: Record<string, Prisma.InputJsonValue | null> = {};
+      for (const [key, item] of Object.entries(entry as Record<string, unknown>)) {
+        if (item !== undefined) result[key] = normalize(item);
+      }
+      return result as Prisma.InputJsonObject;
+    }
+    throw new TypeError("Value contains a non-JSON data type");
+  };
+
+  const normalized = normalize(value);
+  if (normalized === null || Array.isArray(normalized) || typeof normalized !== "object") {
+    throw new TypeError("Expected a JSON object");
+  }
+  return normalized as Prisma.InputJsonObject;
+}
 
 export interface ToolSchema {
   type: "object";
-  properties: Record<string, unknown>;
-  required?: string[];
+  properties: Readonly<Record<string, unknown>>;
+  required?: readonly string[];
   additionalProperties?: boolean;
 }
 
@@ -51,7 +100,7 @@ export interface ToolExecutionResult {
   idempotencyKey?: string;
 }
 
-export abstract class BaseTool {
+export abstract class BaseTool<TInput = unknown> {
   abstract readonly definition: ToolDefinition;
 
   async execute(input: unknown, context: ToolExecutionContext): Promise<ToolExecutionResult> {
@@ -75,15 +124,15 @@ export abstract class BaseTool {
     }
   }
 
-  protected validateInput(input: unknown): unknown {
-    return input;
+  protected validateInput(input: unknown): TInput {
+    return input as TInput;
   }
 
   protected validateOutput(output: unknown): unknown {
     return output;
   }
 
-  protected abstract run(input: unknown, context: ToolExecutionContext): Promise<unknown>;
+  protected abstract run(input: TInput, context: ToolExecutionContext): Promise<unknown>;
 
   protected async checkPermission(context: ToolExecutionContext, permission: string): Promise<boolean> {
     const membership = await db.workspaceMembership.findUnique({
@@ -107,11 +156,16 @@ export abstract class BaseTool {
   }
 }
 
+export interface RegisteredTool {
+  readonly definition: ToolDefinition;
+  execute(input: unknown, context: ToolExecutionContext): Promise<ToolExecutionResult>;
+}
+
 export class ToolRegistry {
-  private tools: Map<string, BaseTool> = new Map();
+  private tools: Map<string, RegisteredTool> = new Map();
   private categories: Map<string, Set<string>> = new Map();
 
-  register(tool: BaseTool): void {
+  register(tool: RegisteredTool): void {
     const name = tool.definition.name;
     if (this.tools.has(name)) {
       throw new Error(`Tool already registered: ${name}`);
@@ -133,23 +187,23 @@ export class ToolRegistry {
     }
   }
 
-  get(name: string): BaseTool | undefined {
+  get(name: string): RegisteredTool | undefined {
     return this.tools.get(name);
   }
 
-  getAll(): BaseTool[] {
+  getAll(): RegisteredTool[] {
     return Array.from(this.tools.values());
   }
 
-  getByCategory(category: string): BaseTool[] {
+  getByCategory(category: string): RegisteredTool[] {
     const names = this.categories.get(category) || new Set();
     return Array.from(names).map(n => this.tools.get(n)!).filter(Boolean);
   }
 
-  getEnabledForAgent(enabledToolNames: string[]): BaseTool[] {
+  getEnabledForAgent(enabledToolNames: string[]): RegisteredTool[] {
     return enabledToolNames
       .map(name => this.tools.get(name))
-      .filter((t): t is BaseTool => t !== undefined && t.definition.isEnabled !== false && t.definition.availableForAgents !== false);
+      .filter((t): t is RegisteredTool => t !== undefined && t.definition.isEnabled !== false && t.definition.availableForAgents !== false);
   }
 
   getDefinitions(): ToolDefinition[] {
@@ -164,7 +218,7 @@ export function getToolRegistry(): ToolRegistry {
 }
 
 
-export function getTool(name: string): BaseTool | undefined {
+export function getTool(name: string): RegisteredTool | undefined {
   return toolRegistry.get(name);
 }
 

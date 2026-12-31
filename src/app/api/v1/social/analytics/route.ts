@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { SocialProvider } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { authenticateApiKey } from "@/lib/api-key-auth";
@@ -39,7 +40,7 @@ export async function GET(request: Request) {
       where: {
         workspaceId: auth.context.workspaceId,
         status: "CONNECTED",
-        ...(provider ? { provider: provider as any } : {}),
+        ...(provider ? { provider: provider as SocialProvider } : {}),
         ...(accountId ? { id: accountId } : {}),
       },
       select: {

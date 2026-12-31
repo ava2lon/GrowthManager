@@ -1,6 +1,7 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry, toPrismaJsonObject } from "../tools";
 
 const readMemoryInputSchema = {
   type: "object" as const,
@@ -11,9 +12,9 @@ const readMemoryInputSchema = {
   },
   required: ["key"],
   additionalProperties: false,
-};
+} as const;
 
-export class ReadMemoryTool extends BaseTool {
+export class ReadMemoryTool extends BaseTool<InferJsonSchema<typeof readMemoryInputSchema>> {
   readonly definition = {
     name: "memory.read",
     displayName: "Read Agent Memory",
@@ -45,10 +46,10 @@ export class ReadMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof readMemoryInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { key, type, agentId = context.agentId } = input;
     
-    const where: any = { workspaceId: context.workspaceId, key };
+    const where: Prisma.AIAgentMemoryWhereInput = { workspaceId: context.workspaceId, key };
     if (type) where.type = type;
     if (agentId) where.agentId = agentId;
 
@@ -95,9 +96,9 @@ const writeMemoryInputSchema = {
   },
   required: ["key", "value"],
   additionalProperties: false,
-};
+} as const;
 
-export class WriteMemoryTool extends BaseTool {
+export class WriteMemoryTool extends BaseTool<InferJsonSchema<typeof writeMemoryInputSchema>> {
   readonly definition = {
     name: "memory.write",
     displayName: "Write Agent Memory",
@@ -126,7 +127,7 @@ export class WriteMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof writeMemoryInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { key, value, content, type = "LONG_TERM", agentId = context.agentId, expiresAt, tags, metadata, visibility = "agent" } = input;
     
     const existing = await db.aIAgentMemory.findFirst({
@@ -138,11 +139,11 @@ export class WriteMemoryTool extends BaseTool {
       memory = await db.aIAgentMemory.update({
         where: { id: existing.id },
         data: {
-          value,
+          value: toPrismaJsonObject(value),
           content,
           expiresAt: expiresAt ? new Date(expiresAt) : null,
           tags: tags || [],
-          metadata: metadata || {},
+          metadata: toPrismaJsonObject(metadata ?? {}),
           visibility,
           updatedAt: new Date(),
         },
@@ -154,14 +155,14 @@ export class WriteMemoryTool extends BaseTool {
           agentId,
           type,
           key,
-          value,
+          value: toPrismaJsonObject(value),
           content,
           source: "agent",
           sourceExecutionId: context.executionId,
           sourceUserId: context.userId,
           expiresAt: expiresAt ? new Date(expiresAt) : null,
           tags: tags || [],
-          metadata: metadata || {},
+          metadata: toPrismaJsonObject(metadata ?? {}),
           visibility,
         },
       });
@@ -191,9 +192,9 @@ const deleteMemoryInputSchema = {
   },
   required: ["key"],
   additionalProperties: false,
-};
+} as const;
 
-export class DeleteMemoryTool extends BaseTool {
+export class DeleteMemoryTool extends BaseTool<InferJsonSchema<typeof deleteMemoryInputSchema>> {
   readonly definition = {
     name: "memory.delete",
     displayName: "Delete Agent Memory",
@@ -220,10 +221,10 @@ export class DeleteMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof deleteMemoryInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { key, type, agentId = context.agentId } = input;
     
-    const where: any = { workspaceId: context.workspaceId, key };
+    const where: Prisma.AIAgentMemoryWhereInput = { workspaceId: context.workspaceId, key };
     if (type) where.type = type;
     if (agentId) where.agentId = agentId;
 
@@ -255,9 +256,9 @@ const listMemoryInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class ListMemoryTool extends BaseTool {
+export class ListMemoryTool extends BaseTool<InferJsonSchema<typeof listMemoryInputSchema>> {
   readonly definition = {
     name: "memory.list",
     displayName: "List Agent Memory",
@@ -302,10 +303,10 @@ export class ListMemoryTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof listMemoryInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { type, agentId = context.agentId, tags, limit = 50, offset = 0 } = input;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.AIAgentMemoryWhereInput = { workspaceId: context.workspaceId };
     if (type) where.type = type;
     if (agentId) where.agentId = agentId;
     if (tags && tags.length > 0) where.tags = { hasSome: tags };
@@ -336,7 +337,7 @@ export class ListMemoryTool extends BaseTool {
   }
 }
 
-export function registerMemoryTools(registry: any) {
+export function registerMemoryTools(registry: ToolRegistry) {
   registry.register(new ReadMemoryTool());
   registry.register(new WriteMemoryTool());
   registry.register(new DeleteMemoryTool());

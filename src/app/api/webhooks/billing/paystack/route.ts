@@ -8,6 +8,17 @@ export const dynamic = "force-dynamic";
 
 const MAX_BODY_BYTES = 256 * 1024;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function toIdentifier(value: unknown): string | null {
+  if (typeof value === "string" && value.trim().length > 0) return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (isRecord(value)) return toIdentifier(value.id);
+  return null;
+}
+
 async function readBoundedBody(request: Request): Promise<string | null> {
   if (!request.body) return "";
   const reader = request.body.getReader();
@@ -51,17 +62,20 @@ export async function POST(request: Request) {
     return NextResponse.json({error: "Invalid payload"}, {status: 400});
   }
 
-  const eventType = (payload as any)?.event;
-  if (!eventType || typeof eventType !== "string") {
+  const payloadObject = isRecord(payload) ? payload : {};
+  const data = isRecord(payloadObject.data) ? payloadObject.data : {};
+  const eventType = payloadObject.event;
+  if (typeof eventType !== "string" || eventType.length === 0) {
     return NextResponse.json({error: "Invalid event"}, {status: 400});
   }
 
-  const providerEventId = (payload as any)?.data?.id?.toString() || `paystack_${Date.now()}`;
+  const providerEventId = toIdentifier(data.id) ?? `paystack_${Date.now()}`;
   const signature = request.headers.get("x-paystack-signature");
 
   // Verify signature if we can find the workspace
   let workspaceId: string | null = null;
-  const customerCode = (payload as any)?.data?.customer?.customer_code;
+  const customer = isRecord(data.customer) ? data.customer : {};
+  const customerCode = toIdentifier(customer.customer_code);
   if (customerCode) {
     const customer = await db.billingCustomer.findFirst({
       where: {provider: "PAYSTACK", providerCustomerId: customerCode},

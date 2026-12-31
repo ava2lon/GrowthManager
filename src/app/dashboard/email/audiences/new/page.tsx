@@ -86,7 +86,7 @@ export default async function NewAudiencePage() {
               <div className="rounded-2xl border-2 border-slate-200 p-6 text-center cursor-pointer transition peer-checked:border-purple-500 peer-checked:bg-purple-50">
                 <Filter size={32} className="mx-auto text-slate-400 peer-checked:text-purple-500" />
                 <h3 className="mt-3 font-semibold text-slate-900">Dynamic Segment</h3>
-                <p className="mt-1 text-sm text-slate-500">Automatically include contacts matching rules (e.g., "tag: VIP AND city: London").</p>
+                <p className="mt-1 text-sm text-slate-500">Automatically include contacts matching rules (e.g., &quot;tag: VIP AND city: London&quot;).</p>
                 <ul className="mt-3 text-sm text-slate-600 space-y-1 text-left">
                   <li>• Auto-updates in real-time</li>
                   <li>• Filter by tags, fields, activity</li>

@@ -1,6 +1,7 @@
 import "server-only";
+import { LeadStatus, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 import { z } from "zod";
 
 const searchContactsInputSchema = {
@@ -14,7 +15,7 @@ const searchContactsInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
 const searchContactsOutputSchema = {
   type: "object" as const,
@@ -44,7 +45,7 @@ const searchContactsOutputSchema = {
   },
 };
 
-export class SearchContactsTool extends BaseTool {
+export class SearchContactsTool extends BaseTool<InferJsonSchema<typeof searchContactsInputSchema>> {
   readonly definition = {
     name: "crm.searchContacts",
     displayName: "Search CRM Contacts",
@@ -65,26 +66,26 @@ export class SearchContactsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof searchContactsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { query, limit = 20, offset = 0, tags, status } = input;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.ContactWhereInput = { workspaceId: context.workspaceId, isDeleted: false };
     
     if (query) {
       where.OR = [
         { firstName: { contains: query, mode: "insensitive" } },
         { lastName: { contains: query, mode: "insensitive" } },
         { email: { contains: query, mode: "insensitive" } },
-        { company: { contains: query, mode: "insensitive" } },
+        { companyName: { contains: query, mode: "insensitive" } },
       ];
     }
     
     if (tags && tags.length > 0) {
-      where.tags = { hasSome: tags };
+      where.tags = { some: { tag: { name: { in: tags } } } };
     }
     
     if (status) {
-      where.status = status;
+      where.leads = { some: { status: status as Prisma.EnumLeadStatusFilter["equals"] } };
     }
 
     const [contacts, total] = await Promise.all([
@@ -134,7 +135,7 @@ const createContactInputSchema = {
   },
   required: ["firstName", "email"],
   additionalProperties: false,
-};
+} as const;
 
 const createContactOutputSchema = {
   type: "object" as const,
@@ -153,7 +154,7 @@ const createContactOutputSchema = {
   },
 };
 
-export class CreateContactTool extends BaseTool {
+export class CreateContactTool extends BaseTool<InferJsonSchema<typeof createContactInputSchema>> {
   readonly definition = {
     name: "crm.createContact",
     displayName: "Create CRM Contact",
@@ -174,9 +175,7 @@ export class CreateContactTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const idempotencyKey = this.generateIdempotencyKey(context, input);
-    
+  protected async run(input: InferJsonSchema<typeof createContactInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const existing = await db.contact.findFirst({
       where: { workspaceId: context.workspaceId, email: input.email },
     });
@@ -193,7 +192,7 @@ export class CreateContactTool extends BaseTool {
         lastName: input.lastName || "",
         email: input.email,
         phone: input.phone,
-        companyName: input.companyName,
+        companyName: input.company,
         jobTitle: input.title,
         createdById: context.userId,
       },
@@ -230,9 +229,9 @@ const updateContactInputSchema = {
   },
   required: ["contactId"],
   additionalProperties: false,
-};
+} as const;
 
-export class UpdateContactTool extends BaseTool {
+export class UpdateContactTool extends BaseTool<InferJsonSchema<typeof updateContactInputSchema>> {
   readonly definition = {
     name: "crm.updateContact",
     displayName: "Update CRM Contact",
@@ -253,7 +252,7 @@ export class UpdateContactTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof updateContactInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { contactId, ...updates } = input;
     
     const contact = await db.contact.findFirst({
@@ -276,8 +275,38 @@ export class UpdateContactTool extends BaseTool {
     const updated = await db.contact.update({
       where: { id: contactId },
       data: {
-        ...updates,
-        updatedBy: context.userId,
+        ...(updates.firstName !== undefined ? { firstName: updates.firstName } : {}),
+        ...(updates.lastName !== undefined ? { lastName: updates.lastName } : {}),
+        ...(updates.email !== undefined ? { email: updates.email } : {}),
+        ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+        ...(updates.company !== undefined ? { companyName: updates.company } : {}),
+        ...(updates.title !== undefined ? { jobTitle: updates.title } : {}),
+        ...(updates.status !== undefined ? { status: updates.status } : {}),
+        ...(updates.tags !== undefined
+          ? {
+              tags: {
+                deleteMany: {},
+                create: updates.tags.map((name) => ({
+                  tag: {
+                    connectOrCreate: {
+                      where: {
+                        workspaceId_name: {
+                          workspaceId: context.workspaceId,
+                          name,
+                        },
+                      },
+                      create: {
+                        workspaceId: context.workspaceId,
+                        name,
+                      },
+                    },
+                  },
+                })),
+              },
+            }
+          : {}),
+        ...(updates.customFields !== undefined ? { customFields: updates.customFields } : {}),
+        updatedBy: { connect: { id: context.userId } },
       },
     });
 
@@ -307,7 +336,7 @@ const getLeadsInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
 const getLeadsOutputSchema = {
   type: "object" as const,
@@ -342,7 +371,7 @@ const getLeadsOutputSchema = {
   },
 };
 
-export class GetLeadsTool extends BaseTool {
+export class GetLeadsTool extends BaseTool<InferJsonSchema<typeof getLeadsInputSchema>> {
   readonly definition = {
     name: "crm.getLeads",
     displayName: "Get CRM Leads",
@@ -363,14 +392,14 @@ export class GetLeadsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof getLeadsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { status, sourceId, assignedTo, limit = 20, offset = 0 } = input;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.LeadWhereInput = { workspaceId: context.workspaceId, isDeleted: false };
     
-    if (status) where.status = status;
+    if (status) where.status = status as LeadStatus;
     if (sourceId) where.sourceId = sourceId;
-    if (assignedTo) where.assignedTo = assignedTo;
+    if (assignedTo) where.assignedToId = assignedTo;
 
     const [leads, total] = await Promise.all([
       db.lead.findMany({
@@ -404,9 +433,9 @@ const updateLeadStatusInputSchema = {
   },
   required: ["leadId", "status"],
   additionalProperties: false,
-};
+} as const;
 
-export class UpdateLeadStatusTool extends BaseTool {
+export class UpdateLeadStatusTool extends BaseTool<InferJsonSchema<typeof updateLeadStatusInputSchema>> {
   readonly definition = {
     name: "crm.updateLeadStatus",
     displayName: "Update Lead Status",
@@ -434,7 +463,7 @@ export class UpdateLeadStatusTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof updateLeadStatusInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { leadId, status, notes } = input;
     
     const lead = await db.lead.findFirst({
@@ -496,9 +525,9 @@ const createTaskInputSchema = {
   },
   required: ["title"],
   additionalProperties: false,
-};
+} as const;
 
-export class CreateTaskTool extends BaseTool {
+export class CreateTaskTool extends BaseTool<InferJsonSchema<typeof createTaskInputSchema>> {
   readonly definition = {
     name: "crm.createTask",
     displayName: "Create CRM Task",
@@ -530,7 +559,7 @@ export class CreateTaskTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof createTaskInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { title, description, priority = "MEDIUM", dueDate, contactId, leadId, dealId, assignedTo } = input;
     
     const task = await db.cRMTask.create({
@@ -576,11 +605,11 @@ const recordActivityInputSchema = {
     status: { type: "string", enum: ["PENDING", "IN_PROGRESS", "COMPLETED", "CANCELLED"], default: "COMPLETED" },
     dueDate: { type: "string", format: "date-time" },
   },
-  required: ["type", "subject", "body"],
+  required: ["type", "subject", "body", "leadId"],
   additionalProperties: false,
-};
+} as const;
 
-export class RecordActivityTool extends BaseTool {
+export class RecordActivityTool extends BaseTool<InferJsonSchema<typeof recordActivityInputSchema>> {
   readonly definition = {
     name: "crm.recordActivity",
     displayName: "Record CRM Activity",
@@ -610,15 +639,18 @@ export class RecordActivityTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { type, title, description, leadId } = input;
-    
+  protected async run(input: InferJsonSchema<typeof recordActivityInputSchema>, context: ToolExecutionContext): Promise<unknown> {
+    const { type, subject, body, leadId } = input;
+
+    const lead = await db.lead.findFirst({ where: { id: leadId, workspaceId: context.workspaceId }, select: { id: true } });
+    if (!lead) throw new Error(`Lead not found: ${leadId}`);
+
     const activity = await db.leadActivity.create({
       data: {
         workspaceId: context.workspaceId,
         type,
-        title,
-        description,
+        title: subject,
+        description: body,
         leadId,
         userId: context.userId,
         metadata: { agentId: context.agentId },
@@ -640,7 +672,7 @@ export class RecordActivityTool extends BaseTool {
   }
 }
 
-export function registerCRMTools(registry: any) {
+export function registerCRMTools(registry: ToolRegistry) {
   registry.register(new SearchContactsTool());
   registry.register(new CreateContactTool());
   registry.register(new UpdateContactTool());

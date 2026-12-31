@@ -1,6 +1,7 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const getSubscriptionInfoInputSchema = {
   type: "object" as const,
@@ -9,9 +10,9 @@ const getSubscriptionInfoInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class GetSubscriptionInfoTool extends BaseTool {
+export class GetSubscriptionInfoTool extends BaseTool<InferJsonSchema<typeof getSubscriptionInfoInputSchema>> {
   readonly definition = {
     name: "billing.getSubscriptionInfo",
     displayName: "Get Subscription Information",
@@ -69,10 +70,10 @@ export class GetSubscriptionInfoTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof getSubscriptionInfoInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { subscriptionId } = input;
     
-    const where: any = { workspaceId: context.workspaceId };
+    const where: Prisma.WorkspaceSubscriptionWhereInput = { workspaceId: context.workspaceId };
     if (subscriptionId) where.id = subscriptionId;
 
     const subscription = await db.workspaceSubscription.findFirst({
@@ -151,9 +152,9 @@ const getUsageInformationInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class GetUsageInformationTool extends BaseTool {
+export class GetUsageInformationTool extends BaseTool<InferJsonSchema<typeof getUsageInformationInputSchema>> {
   readonly definition = {
     name: "billing.getUsageInfo",
     displayName: "Get Usage Information",
@@ -214,7 +215,7 @@ export class GetUsageInformationTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof getUsageInformationInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { startDate, endDate, metric = "all" } = input;
     
     const start = startDate ? new Date(startDate) : new Date(new Date().setDate(1));
@@ -226,7 +227,12 @@ export class GetUsageInformationTool extends BaseTool {
       orderBy: { createdAt: "desc" },
     });
 
-    const limits = subscription?.billingPlan as any || { agents: 10, executions: 10000, tokens: 1000000, storage: 10737418240 };
+    const limits = {
+      agents: subscription?.billingPlan.maxAIGenerations ?? 10,
+      executions: subscription?.billingPlan.maxN8NExecutions ?? 10000,
+      tokens: 1000000,
+      storage: (subscription?.billingPlan.maxStorageGB ?? 10) * 1024 * 1024 * 1024,
+    };
 
     const [agents, executions, tokens, tokenBreakdown] = await Promise.all([
       metric === "all" || metric === "agents" ? db.aIAgent.count({ where: { workspaceId: context.workspaceId, status: "ACTIVE" } }) : 0,
@@ -241,7 +247,7 @@ export class GetUsageInformationTool extends BaseTool {
       }) : [],
     ]);
 
-    let tokensByProvider: Record<string, number> = {};
+    const tokensByProvider: Record<string, number> = {};
     for (const usage of tokenBreakdown) {
       const providerData = usage.providerBreakdown as Record<string, number> || {};
       for (const [provider, count] of Object.entries(providerData)) {
@@ -279,7 +285,7 @@ export class GetUsageInformationTool extends BaseTool {
   }
 }
 
-export function registerBillingTools(registry: any) {
+export function registerBillingTools(registry: ToolRegistry) {
   registry.register(new GetSubscriptionInfoTool());
   registry.register(new GetUsageInformationTool());
 }

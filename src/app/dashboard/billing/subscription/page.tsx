@@ -38,7 +38,7 @@ export default async function SubscriptionPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
           <CreditCard className="mx-auto size-12 text-slate-300" />
           <h3 className="mt-4 text-lg font-semibold text-slate-900">No active subscription</h3>
-          <p className="mt-2 text-sm text-slate-500">You don't have an active subscription.</p>
+          <p className="mt-2 text-sm text-slate-500">You don&apos;t have an active subscription.</p>
           <Link href="/dashboard/billing/plans" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition">
             Browse Plans <ArrowRight className="w-4 h-4" />
           </Link>

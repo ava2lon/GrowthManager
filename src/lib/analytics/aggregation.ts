@@ -230,7 +230,7 @@ export async function scheduleAggregationJob(
 export async function processAggregationJob(jobId: string): Promise<void> {
   const job = await db.aggregationJob.findUnique({
     where: { id: jobId },
-    select: { id: true, workspaceId: true, jobType: true, config: true, periodStart: true, periodEnd: true },
+    select: { id: true, workspaceId: true, jobType: true, config: true, periodStart: true, periodEnd: true, status: true },
   });
 
   if (!job || job.status !== "PENDING") return;
@@ -251,10 +251,10 @@ export async function processAggregationJob(jobId: string): Promise<void> {
         result = await runDailyRollup(job.workspaceId, job.periodStart!);
         break;
       case "ATTRIBUTION_COMPUTE":
-        result = await runAttributionComputation(job.workspaceId, job.periodStart);
+        result = await runAttributionComputation(job.workspaceId, job.periodStart ?? undefined);
         break;
       case "REVENUE_ATTRIBUTION":
-        result = await runRevenueAttribution(job.workspaceId, job.periodStart);
+        result = await runRevenueAttribution(job.workspaceId, job.periodStart ?? undefined);
         break;
       case "REPORT_GENERATION":
         // Handled separately

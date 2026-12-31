@@ -7,6 +7,33 @@ import { getLinkedInCredentials, linkedinApiHeaders } from "@/lib/linkedin-auth"
 import { getPinterestCredentials } from "@/lib/pinterest-auth";
 import { Prisma } from "@prisma/client";
 
+type SocialAccountDetails = Prisma.SocialAccountGetPayload<{
+  select: {
+    status: true;
+    id: true;
+    provider: true;
+    credentialsEncrypted: true;
+    metadata: true;
+    providerUserId: true;
+    scopes: true;
+  };
+}>;
+
+type InboxItemDetails = Prisma.SocialInboxItemGetPayload<{
+  include: {
+    socialAccount: {
+      select: {
+        status: true;
+        id: true;
+        provider: true;
+        credentialsEncrypted: true;
+        metadata: true;
+        providerUserId: true;
+        scopes: true;
+      };
+    };
+  };
+}>;
 export interface ReplyExecutionResult {
   success: boolean;
   providerReplyId?: string;
@@ -119,7 +146,6 @@ export async function executeModerationAction(
       metadata: true,
       providerUserId: true,
       scopes: true,
-      status: true,
     },
   });
 
@@ -167,7 +193,7 @@ export async function executeModerationAction(
  * Meta (Facebook/Instagram) Reply Execution
  */
 async function executeMetaReply(
-  item: any,
+  item: InboxItemDetails,
   content: string,
   mediaAssetIds: string[],
   credentials: Record<string, unknown>,
@@ -262,7 +288,7 @@ async function executeMetaReply(
  * X (Twitter) Reply Execution
  */
 async function executeXReply(
-  item: any,
+  item: InboxItemDetails,
   content: string,
   mediaAssetIds: string[],
   credentials: Record<string, unknown>
@@ -322,7 +348,7 @@ async function executeXReply(
  * LinkedIn Reply Execution
  */
 async function executeLinkedInReply(
-  item: any,
+  item: InboxItemDetails,
   content: string,
   mediaAssetIds: string[],
   credentials: Record<string, unknown>,
@@ -380,7 +406,7 @@ async function executeLinkedInReply(
  * YouTube Reply Execution
  */
 async function executeYouTubeReply(
-  item: any,
+  item: InboxItemDetails,
   content: string,
   credentials: Record<string, unknown>
 ): Promise<ReplyExecutionResult> {
@@ -434,7 +460,7 @@ async function executeYouTubeReply(
  * Note: TikTok doesn't currently support comment replies via API
  */
 async function executeTikTokReply(
-  item: any,
+  item: InboxItemDetails,
   content: string,
   credentials: Record<string, unknown>
 ): Promise<ReplyExecutionResult> {
@@ -445,7 +471,7 @@ async function executeTikTokReply(
  * Pinterest Reply Execution
  */
 async function executePinterestReply(
-  item: any,
+  item: InboxItemDetails,
   content: string,
   credentials: Record<string, unknown>,
   metadata: Record<string, unknown>
@@ -457,7 +483,7 @@ async function executePinterestReply(
  * Meta Moderation Execution
  */
 async function executeMetaModeration(
-  socialAccount: any,
+  socialAccount: SocialAccountDetails,
   action: string,
   targetType: string,
   targetId: string,
@@ -536,7 +562,7 @@ async function executeMetaModeration(
  * X Moderation Execution
  */
 async function executeXModeration(
-  socialAccount: any,
+  socialAccount: SocialAccountDetails,
   action: string,
   targetType: string,
   targetId: string,
@@ -650,7 +676,7 @@ async function executeXModeration(
  * LinkedIn Moderation Execution
  */
 async function executeLinkedInModeration(
-  socialAccount: any,
+  socialAccount: SocialAccountDetails,
   action: string,
   targetType: string,
   targetId: string,
@@ -665,7 +691,7 @@ async function executeLinkedInModeration(
  * YouTube Moderation Execution
  */
 async function executeYouTubeModeration(
-  socialAccount: any,
+  socialAccount: SocialAccountDetails,
   action: string,
   targetType: string,
   targetId: string,
@@ -722,7 +748,7 @@ async function executeYouTubeModeration(
  * TikTok Moderation Execution
  */
 async function executeTikTokModeration(
-  socialAccount: any,
+  socialAccount: SocialAccountDetails,
   action: string,
   targetType: string,
   targetId: string,
@@ -736,7 +762,7 @@ async function executeTikTokModeration(
  * Pinterest Moderation Execution
  */
 async function executePinterestModeration(
-  socialAccount: any,
+  socialAccount: SocialAccountDetails,
   action: string,
   targetType: string,
   targetId: string,

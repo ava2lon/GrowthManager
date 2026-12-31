@@ -339,6 +339,10 @@ export class FlutterwaveProvider {
     };
   }
 
+  async updateSubscription(_subscriptionId: string, _updates: {priceId?: string; quantity?: number; metadata?: Record<string, unknown>}): Promise<ProviderSubscription> {
+    throw new Error("Subscription plan updates are not supported by this provider.");
+  }
+
   async resumeSubscription(subscriptionId: string): Promise<ProviderSubscription> {
     // Flutterwave doesn't have a direct resume endpoint
     // You'd typically create a new subscription

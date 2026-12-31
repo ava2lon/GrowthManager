@@ -1,9 +1,38 @@
 import "server-only";
+import { EmailAutomationTriggerType, Prisma } from "@prisma/client";
+import { z } from "zod";
 import {db} from "@/lib/db";
 import {decryptIntegrationCredentials} from "@/lib/integration-crypto";
 import {getEmailProvider, ResendProvider, SendEmailInput} from "@/lib/email/providers";
+import type { EmailProviderCredentials } from "@/lib/email/providers";
 import {processEmailWebhook} from "@/lib/email/service";
 import {nanoid} from "nanoid";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseEmailProviderCredentials(value: unknown): EmailProviderCredentials {
+  if (!isRecord(value) || typeof value.apiKey !== "string" || value.apiKey.trim().length === 0) {
+    throw new Error("The connected email provider credentials are invalid or missing an API key.");
+  }
+  return value as EmailProviderCredentials;
+}
+
+function isStringRecord(value: unknown): value is Record<string, string> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) &&
+    Object.values(value).every((entry) => typeof entry === "string");
+}
+
+function toPrismaJsonObject(value: Record<string, unknown>): Prisma.InputJsonObject {
+  const serialized = JSON.stringify(value);
+  if (serialized === undefined) return {};
+  const parsed: unknown = JSON.parse(serialized);
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("Automation context must serialize to a JSON object.");
+  }
+  return parsed as Prisma.InputJsonObject;
+}
 
 const BATCH_SIZE = 20;
 const MAX_EXECUTION_STEPS = 100;
@@ -11,6 +40,10 @@ const MAX_EXECUTION_STEPS = 100;
 interface AutomationStep {
   type: string;
   config: Record<string, unknown>;
+}
+
+function isAutomationStep(value: unknown): value is AutomationStep {
+  return isRecord(value) && typeof value.type === "string" && isRecord(value.config);
 }
 
 interface AutomationContext {
@@ -51,19 +84,25 @@ async function executeAction(
   action: AutomationStep,
   context: AutomationContext,
   provider: ResendProvider,
-  credentials: Record<string, unknown>,
+  credentials: EmailProviderCredentials,
   workspaceId: string
 ): Promise<{success: boolean; error?: string}> {
   switch (action.type) {
     case "SEND_EMAIL": {
-      const {templateId, subject, htmlContent, textContent, fromName, fromEmail, replyToEmail} = action.config as any;
+      const templateId = typeof action.config.templateId === "string" ? action.config.templateId : undefined;
+      const subject = typeof action.config.subject === "string" ? action.config.subject : "";
+      const htmlContent = typeof action.config.htmlContent === "string" ? action.config.htmlContent : "";
+      const textContent = typeof action.config.textContent === "string" ? action.config.textContent : undefined;
+      const fromName = typeof action.config.fromName === "string" ? action.config.fromName : undefined;
+      const fromEmail = typeof action.config.fromEmail === "string" ? action.config.fromEmail : undefined;
+      const replyToEmail = typeof action.config.replyToEmail === "string" ? action.config.replyToEmail : undefined;
       
       let finalSubject = subject;
       let finalHtml = htmlContent;
       let finalText = textContent;
-      let finalFromName = fromName || (credentials.fromName as string);
-      let finalFromEmail = fromEmail || (credentials.fromEmail as string);
-      let finalReplyTo = replyToEmail;
+      const finalFromName = fromName ?? (typeof credentials.fromName === "string" ? credentials.fromName : undefined);
+      const finalFromEmail = fromEmail ?? (typeof credentials.fromEmail === "string" ? credentials.fromEmail : "");
+      const finalReplyTo = replyToEmail;
 
       // If templateId provided, load template
       if (templateId) {
@@ -171,9 +210,17 @@ async function executeAction(
     }
 
     case "WEBHOOK": {
-      const {url, method = "POST", headers = {}, payload} = action.config as any;
+      const url = typeof action.config.url === "string" ? action.config.url : "";
+      const method = typeof action.config.method === "string" ? action.config.method : "POST";
+      const headers = isStringRecord(action.config.headers) ? action.config.headers : {};
+      const payload = action.config.payload ?? {};
+      if (!url) return {success: false, error: "Webhook URL is required."};
       try {
-        await fetch(url, {
+        const target = new URL(url);
+        if (target.protocol !== "https:" && target.protocol !== "http:") {
+          return {success: false, error: "Webhook URL must use HTTP or HTTPS."};
+        }
+        await fetch(target, {
           method,
           headers: {"Content-Type": "application/json", ...headers},
           body: JSON.stringify(payload),
@@ -282,7 +329,7 @@ export async function processAutomationExecutions(): Promise<{
       continue;
     }
 
-    const credentials = decryptIntegrationCredentials(integration.credentialsEncrypted, workspaceId, integration.id);
+    const credentials = parseEmailProviderCredentials(decryptIntegrationCredentials(integration.credentialsEncrypted, workspaceId, integration.id));
     const provider = getEmailProvider("resend");
     if (!provider) {
       await db.emailAutomationExecution.update({
@@ -299,7 +346,16 @@ export async function processAutomationExecutions(): Promise<{
       data: {status: "RUNNING"},
     });
 
-    const actions = execution.automation.actionsJson as AutomationStep[];
+    const rawActions: unknown = execution.automation.actionsJson;
+    if (!Array.isArray(rawActions) || !rawActions.every(isAutomationStep)) {
+      await db.emailAutomationExecution.update({
+        where: { id: execution.id, workspaceId },
+        data: { status: "FAILED", errorMessage: "Automation actions have an invalid schema.", completedAt: now },
+      });
+      failed++;
+      continue;
+    }
+    const actions: AutomationStep[] = rawActions.filter(isAutomationStep);
     const context: AutomationContext = {
       contactId: execution.contactId,
       triggerData: (execution.contextJson as Record<string, unknown>) || {},
@@ -382,10 +438,13 @@ export async function triggerAutomation(
   contactId: string,
   triggerData: Record<string, unknown>
 ): Promise<number> {
+  const parsedTriggerType = z.nativeEnum(EmailAutomationTriggerType).safeParse(triggerType);
+  if (!parsedTriggerType.success) return 0;
+
   const automations = await db.emailAutomation.findMany({
     where: {
       workspaceId,
-      triggerType: triggerType as any,
+      triggerType: parsedTriggerType.data,
       status: "ACTIVE",
     },
     select: {id: true},
@@ -403,7 +462,7 @@ export async function triggerAutomation(
         contactId,
         status: "PENDING",
         currentStep: 0,
-        contextJson: triggerData as any,
+        contextJson: toPrismaJsonObject(triggerData),
       },
     });
     triggered++;

@@ -183,7 +183,7 @@ export default function NewSEOSitePage() {
                   onChange={(e) => setFormData({...formData, websiteId: e.target.value})}
                   className="w-full rounded-lg border px-3 py-2 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                 >
-                  <option value="">Don't link to existing website</option>
+                  <option value="">Don&apos;t link to existing website</option>
                   {websites.map((w) => (
                     <option key={w.id} value={w.id}>{w.name} ({w.domain})</option>
                   ))}

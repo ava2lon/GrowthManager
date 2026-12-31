@@ -1,6 +1,7 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { BaseTool, ToolExecutionContext, ToolExecutionResult } from "../tools";
+import { BaseTool, InferJsonSchema, ToolExecutionContext, ToolExecutionResult, ToolRegistry } from "../tools";
 
 const prepareEmailDraftInputSchema = {
   type: "object" as const,
@@ -17,9 +18,9 @@ const prepareEmailDraftInputSchema = {
   },
   required: ["subject", "htmlContent"],
   additionalProperties: false,
-};
+} as const;
 
-export class PrepareEmailDraftTool extends BaseTool {
+export class PrepareEmailDraftTool extends BaseTool<InferJsonSchema<typeof prepareEmailDraftInputSchema>> {
   readonly definition = {
     name: "email.prepareDraft",
     displayName: "Prepare Email Draft",
@@ -48,8 +49,8 @@ export class PrepareEmailDraftTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { subject, preheaderText: preheader, htmlContent, textContent, fromName, fromEmail, replyTo, tags, metadata } = input;
+  protected async run(input: InferJsonSchema<typeof prepareEmailDraftInputSchema>, context: ToolExecutionContext): Promise<unknown> {
+    const { subject, preheader, htmlContent, textContent, fromName, fromEmail, replyTo, tags, metadata } = input;
     
     const campaign = await db.emailCampaign.create({
       data: {
@@ -61,7 +62,7 @@ export class PrepareEmailDraftTool extends BaseTool {
         textContent: textContent || htmlContent.replace(/<[^>]*>/g, ""),
         fromName: fromName || "GrowthManager",
         fromEmail: fromEmail || "noreply@growthmanager.app",
-        replyTo,
+        replyToEmail: replyTo,
         status: "DRAFT",
         
         metadata: { ...metadata, agentId: context.agentId, createdBy: context.userId },
@@ -96,9 +97,9 @@ const searchAudienceInputSchema = {
   },
   required: [],
   additionalProperties: false,
-};
+} as const;
 
-export class SearchEligibleAudienceTool extends BaseTool {
+export class SearchEligibleAudienceTool extends BaseTool<InferJsonSchema<typeof searchAudienceInputSchema>> {
   readonly definition = {
     name: "email.searchAudience",
     displayName: "Search Eligible Email Audience",
@@ -141,32 +142,26 @@ export class SearchEligibleAudienceTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof searchAudienceInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { listId, segmentId, query, filters, limit = 100, offset = 0 } = input;
     
-    const where: any = { workspaceId: context.workspaceId, status: "SUBSCRIBED" };
+    if (segmentId || filters) {
+      throw new Error("Audience segment and custom-field filtering are not supported by the current email subscription schema.");
+    }
+    const where: Prisma.EmailSubscriptionWhereInput = { workspaceId: context.workspaceId, status: "SUBSCRIBED" };
     
     if (listId) {
-      where.listMemberships = { some: { listId } };
-    }
-    
-    if (segmentId) {
-      where.segments = { some: { segmentId } };
+      where.listId = listId;
     }
     
     if (query) {
-      where.OR = [
+      where.contact = { is: { OR: [
         { email: { contains: query, mode: "insensitive" } },
         { firstName: { contains: query, mode: "insensitive" } },
         { lastName: { contains: query, mode: "insensitive" } },
-      ];
+      ] } };
     }
 
-    if (filters) {
-      Object.entries(filters).forEach(([key, value]) => {
-        where.customFields = { ...where.customFields, [key]: value };
-      });
-    }
 
     const [subscribers, total] = await Promise.all([
       db.emailSubscription.findMany({
@@ -215,9 +210,9 @@ const createCampaignInputSchema = {
   },
   required: ["name", "subject", "htmlContent", "listIds"],
   additionalProperties: false,
-};
+} as const;
 
-export class CreateEmailCampaignTool extends BaseTool {
+export class CreateEmailCampaignTool extends BaseTool<InferJsonSchema<typeof createCampaignInputSchema>> {
   readonly definition = {
     name: "email.createCampaign",
     displayName: "Create Email Campaign",
@@ -248,8 +243,8 @@ export class CreateEmailCampaignTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
-    const { name, subject, preheaderText: preheader, htmlContent, textContent, fromName, fromEmail, replyTo, listIds, segmentIds, scheduledAt, tags, metadata } = input;
+  protected async run(input: InferJsonSchema<typeof createCampaignInputSchema>, context: ToolExecutionContext): Promise<unknown> {
+    const { name, subject, preheader, htmlContent, textContent, fromName, fromEmail, replyTo, listIds, segmentIds, scheduledAt, tags, metadata } = input;
     
     if (!listIds || listIds.length === 0) {
       throw new Error("At least one listId is required");
@@ -265,7 +260,7 @@ export class CreateEmailCampaignTool extends BaseTool {
         textContent: textContent || htmlContent.replace(/<[^>]*>/g, ""),
         fromName: fromName || "GrowthManager",
         fromEmail: fromEmail || "noreply@growthmanager.app",
-        replyTo,
+        replyToEmail: replyTo,
         status: scheduledAt ? "SCHEDULED" : "DRAFT",
         scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
         
@@ -299,9 +294,9 @@ const getDeliveryResultsInputSchema = {
   },
   required: ["campaignId"],
   additionalProperties: false,
-};
+} as const;
 
-export class GetDeliveryResultsTool extends BaseTool {
+export class GetDeliveryResultsTool extends BaseTool<InferJsonSchema<typeof getDeliveryResultsInputSchema>> {
   readonly definition = {
     name: "email.getDeliveryResults",
     displayName: "Get Email Delivery Results",
@@ -367,7 +362,7 @@ export class GetDeliveryResultsTool extends BaseTool {
     version: 1,
   };
 
-  protected async run(input: any, context: ToolExecutionContext): Promise<any> {
+  protected async run(input: InferJsonSchema<typeof getDeliveryResultsInputSchema>, context: ToolExecutionContext): Promise<unknown> {
     const { campaignId, status, limit = 100, offset = 0 } = input;
     
     const campaign = await db.emailCampaign.findFirst({
@@ -383,7 +378,7 @@ export class GetDeliveryResultsTool extends BaseTool {
       throw new Error(`Campaign not found: ${campaignId}`);
     }
 
-    const where: any = { campaignId };
+    const where: Prisma.EmailDeliveryWhereInput = { campaignId };
     if (status) where.status = status;
 
     const [deliveries, total] = await Promise.all([
@@ -401,7 +396,7 @@ export class GetDeliveryResultsTool extends BaseTool {
           openedAt: true,
           clickedAt: true,
           bounceType: true,
-          errorMessage: true,
+          lastErrorMessage: true,
         },
       }),
       db.emailDelivery.count({ where }),
@@ -433,7 +428,7 @@ export class GetDeliveryResultsTool extends BaseTool {
   }
 }
 
-export function registerEmailTools(registry: any) {
+export function registerEmailTools(registry: ToolRegistry) {
   registry.register(new PrepareEmailDraftTool());
   registry.register(new SearchEligibleAudienceTool());
   registry.register(new CreateEmailCampaignTool());

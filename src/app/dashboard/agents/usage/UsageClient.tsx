@@ -3,14 +3,52 @@
 import { useState, useEffect } from "react";
 import { ArrowLeft, BarChart3, DollarSign, TrendingUp, TrendingDown, RefreshCw, Filter, ChevronDown, Calendar } from "lucide-react";
 import Link from "next/link";
+import { z } from "zod";
 
+const numericValueSchema = z.union([z.number(), z.string()]);
+const usageDataSchema = z.object({
+  usage: z.array(z.object({
+    id: z.string(),
+    periodStart: z.string(),
+    periodEnd: z.string(),
+    executionCount: z.number(),
+    successCount: z.number(),
+    failureCount: z.number(),
+    totalTokens: z.number().nullable(),
+    actualCostUsd: numericValueSchema,
+    toolCallCount: z.number(),
+    agent: z.object({ id: z.string(), name: z.string(), purpose: z.string() }).nullable(),
+  })),
+  budgets: z.array(z.object({
+    id: z.string(),
+    tokenLimit: z.number().nullable(),
+    tokensUsed: z.number(),
+    costLimitUsd: numericValueSchema.nullable(),
+    costUsedUsd: numericValueSchema,
+    periodType: z.string(),
+    periodStart: z.string(),
+    agent: z.object({ id: z.string(), name: z.string() }).nullable(),
+  })),
+  totals: z.object({
+    totalTokens: z.number(),
+    totalCost: z.number(),
+    totalExecutions: z.number(),
+    successCount: z.number(),
+    failureCount: z.number(),
+  }),
+});
+const usageResponseSchema = z.object({
+  data: usageDataSchema,
+  meta: z.object({ totalPages: z.number(), total: z.number() }),
+});
+type UsageData = z.infer<typeof usageDataSchema>;
 interface UsageClientProps {
   workspaceId: string;
   canManage: boolean;
 }
 
 export default function UsageClient({ workspaceId, canManage }: UsageClientProps) {
-  const [data, setData] = useState<any>({ usage: [], budgets: [], totals: {} });
+  const [data, setData] = useState<UsageData>({ usage: [], budgets: [], totals: { totalTokens: 0, totalCost: 0, totalExecutions: 0, successCount: 0, failureCount: 0 } });
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -29,11 +67,11 @@ export default function UsageClient({ workspaceId, canManage }: UsageClientProps
       if (agentFilter) params.set("agentId", agentFilter);
       
       const response = await fetch(`/api/v1/agents/usage?${params}`);
-      const result = await response.json();
-      if (response.ok) {
-        setData(result.data);
-        setTotalPages(result.meta.totalPages);
-        setTotal(result.meta.total);
+      const parsed = usageResponseSchema.safeParse(await response.json());
+      if (response.ok && parsed.success) {
+        setData(parsed.data.data);
+        setTotalPages(parsed.data.meta.totalPages);
+        setTotal(parsed.data.meta.total);
       }
     } catch (err) {
       console.error("Failed to fetch usage:", err);
@@ -109,7 +147,7 @@ export default function UsageClient({ workspaceId, canManage }: UsageClientProps
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {data.usage.map((usage: any) => (
+              {data.usage.map((usage) => (
                 <tr key={usage.id} className="hover:bg-slate-50">
                   <td className="px-5 py-4 text-sm text-slate-500">{new Date(usage.periodStart).toLocaleDateString()} - {new Date(usage.periodEnd).toLocaleDateString()}</td>
                   <td className="px-5 py-4">
@@ -120,7 +158,7 @@ export default function UsageClient({ workspaceId, canManage }: UsageClientProps
                     )}
                   </td>
                   <td className="px-5 py-4">
-                    <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-indigo-50 text-indigo-700">{usage.periodType}</span>
+                    <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-indigo-50 text-indigo-700">{new Date(usage.periodStart).toLocaleDateString()} – {new Date(usage.periodEnd).toLocaleDateString()}</span>
                   </td>
                   <td className="px-5 py-4 text-sm text-slate-500">{usage.executionCount}</td>
                   <td className="px-5 py-4">
@@ -163,7 +201,7 @@ export default function UsageClient({ workspaceId, canManage }: UsageClientProps
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {data.budgets.map((budget: any) => {
+                {data.budgets.map((budget) => {
                   const tokenPercent = budget.tokenLimit ? (budget.tokensUsed / budget.tokenLimit) * 100 : 0;
                   const costPercent = budget.costLimitUsd ? (Number(budget.costUsedUsd) / Number(budget.costLimitUsd)) * 100 : 0;
                   const isOver = tokenPercent >= 100 || costPercent >= 100;

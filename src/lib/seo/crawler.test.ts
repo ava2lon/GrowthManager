@@ -88,40 +88,40 @@ describe("SEOCrawler", () => {
     const crawler = new SEOCrawler("https://example.com");
     
     // Test URL normalization - access private method via bracket notation
-    expect((crawler as any).normalizeUrl("https://example.com/path?b=2&a=1#fragment")).toBe("https://example.com/path?a=1&b=2");
-    expect((crawler as any).normalizeUrl("https://example.com/")).toBe("https://example.com/");
+    expect(crawler.normalizeUrl("https://example.com/path?b=2&a=1#fragment")).toBe("https://example.com/path?a=1&b=2");
+    expect(crawler.normalizeUrl("https://example.com/")).toBe("https://example.com/");
   });
 
   it("should validate crawl targets - default (no subdomains)", () => {
     const crawler = new SEOCrawler("https://example.com");
     
-    expect((crawler as any).isValidCrawlTarget("https://example.com/page")).toBe(true);
+    expect(crawler.isValidCrawlTarget("https://example.com/page")).toBe(true);
     // Subdomain should NOT be allowed by default
-    expect((crawler as any).isValidCrawlTarget("https://sub.example.com/page")).toBe(false);
-    expect((crawler as any).isValidCrawlTarget("https://other.com/page")).toBe(false);
-    expect((crawler as any).isValidCrawlTarget("http://localhost/page")).toBe(false);
-    expect((crawler as any).isValidCrawlTarget("ftp://example.com/page")).toBe(false);
+    expect(crawler.isValidCrawlTarget("https://sub.example.com/page")).toBe(false);
+    expect(crawler.isValidCrawlTarget("https://other.com/page")).toBe(false);
+    expect(crawler.isValidCrawlTarget("http://localhost/page")).toBe(false);
+    expect(crawler.isValidCrawlTarget("ftp://example.com/page")).toBe(false);
   });
 
   it("should allow subdomains when configured", () => {
     const crawler = new SEOCrawler("https://example.com", {allowSubdomains: true});
     
-    expect((crawler as any).isValidCrawlTarget("https://example.com/page")).toBe(true);
-    expect((crawler as any).isValidCrawlTarget("https://sub.example.com/page")).toBe(true);
-    expect((crawler as any).isValidCrawlTarget("https://other.com/page")).toBe(false);
+    expect(crawler.isValidCrawlTarget("https://example.com/page")).toBe(true);
+    expect(crawler.isValidCrawlTarget("https://sub.example.com/page")).toBe(true);
+    expect(crawler.isValidCrawlTarget("https://other.com/page")).toBe(false);
   });
 
   it("should allow external links when configured", () => {
     const crawler = new SEOCrawler("https://example.com", {allowExternalLinks: true});
     
-    expect((crawler as any).isValidCrawlTarget("https://other.com/page")).toBe(true);
+    expect(crawler.isValidCrawlTarget("https://other.com/page")).toBe(true);
   });
 
   it("should allow external links with subdomains when both configured", () => {
     const crawler = new SEOCrawler("https://example.com", {allowSubdomains: true, allowExternalLinks: true});
     
-    expect((crawler as any).isValidCrawlTarget("https://example.com/page")).toBe(true);
-    expect((crawler as any).isValidCrawlTarget("https://sub.example.com/page")).toBe(true);
-    expect((crawler as any).isValidCrawlTarget("https://other.com/page")).toBe(true);
+    expect(crawler.isValidCrawlTarget("https://example.com/page")).toBe(true);
+    expect(crawler.isValidCrawlTarget("https://sub.example.com/page")).toBe(true);
+    expect(crawler.isValidCrawlTarget("https://other.com/page")).toBe(true);
   });
 });

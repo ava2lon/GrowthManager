@@ -216,7 +216,7 @@ export class SEOCrawler {
     };
   }
 
-  private isValidCrawlTarget(url: string): boolean {
+  public isValidCrawlTarget(url: string): boolean {
     if (!validateUrl(url)) return false;
 
     try {
@@ -244,7 +244,7 @@ export class SEOCrawler {
     }
   }
 
-  private normalizeUrl(url: string): string {
+  public normalizeUrl(url: string): string {
     try {
       const parsed = new URL(url);
       parsed.hash = "";

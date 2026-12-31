@@ -223,7 +223,7 @@ export default function SEOIntegrationsPage() {
             <div className="border-t pt-6">
               <h4 className="font-medium mb-4">Connect New Property</h4>
               <p className="text-sm text-muted-foreground mb-4">
-                Select an SEO property to connect to Google Search Console. You'll need owner or full user
+                Select an SEO property to connect to Google Search Console. You&apos;ll need owner or full user
                 permissions on the Search Console property.
               </p>
               <div className="flex flex-wrap gap-2">
