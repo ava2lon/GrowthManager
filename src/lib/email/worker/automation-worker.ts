@@ -316,6 +316,7 @@ export async function processAutomationExecutions(): Promise<{
 
       const recentExecutions = await db.emailAutomationExecution.count({
         where: {
+          id: {not: execution.id},
           automationId: execution.automationId,
           contactId: execution.contactId,
           startedAt: {gte: periodStart},
