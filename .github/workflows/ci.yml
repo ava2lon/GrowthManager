@@ -165,9 +165,8 @@ jobs:
 
       - name: Resolve patched direct and transitive dependencies
         run: |
+          rm -f package-lock.json
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm update --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm audit fix --package-lock-only --no-fund || true
 
       - name: Verify the refreshed lockfile installs cleanly
         run: npm ci --include=optional --no-audit --no-fund
