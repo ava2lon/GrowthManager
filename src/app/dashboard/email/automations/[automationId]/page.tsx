@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Clock3, PlayCircle } from "lucide-react";
+import { ArrowLeft, Clock3 } from "lucide-react";
 import { requireWorkspaceContext } from "@/lib/workspace";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-access";
 import { db } from "@/lib/db";
