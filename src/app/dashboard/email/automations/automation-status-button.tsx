@@ -27,9 +27,10 @@ export function AutomationStatusButton({ automationId, status, nextStatus }: {
       });
       const payload: unknown = await response.json().catch(() => null);
       if (!response.ok) {
-        const message = payload && typeof payload === "object" && "error" in payload
-          ? String((payload as { error: unknown }).error)
-          : "Unable to update automation.";
+        const errorBody = payload && typeof payload === "object" && "error" in payload
+          ? (payload as { error?: { message?: unknown } }).error
+          : undefined;
+        const message = typeof errorBody?.message === "string" ? errorBody.message : "Unable to update automation.";
         throw new Error(message);
       }
       router.refresh();
