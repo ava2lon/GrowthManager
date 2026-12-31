@@ -202,3 +202,44 @@ The exact compiler output is available in GitHub Actions run `52932039903`. The 
 - n8n settings client form: `8b78427d2f84f28ccf569eee5dd2731d6ab6f8a5`.
 - n8n settings page integration: `b26fe78c6508ef0fbc79fc99c6f427a17ef66714`.
 - Current CI run for the n8n change: `52932840700`, in progress at last poll. Earlier audit-branch runs were cancelled by newer commits; do not count them as verification.
+
+
+## Vercel secret visibility audit
+
+The production project environment-variable listing returned five integration-managed variables flagged by Vercel with `readable-secret`:
+- `QSTASH_TOKEN`
+- `QSTASH_CURRENT_SIGNING_KEY`
+- `QSTASH_NEXT_SIGNING_KEY`
+- `UPSTASH_REDIS_REST_TOKEN`
+- `REDIS_URL`
+
+These are credential-bearing values stored as Vercel integration environment variables of type `plain`, targeting production and preview. Secret values are deliberately excluded from this audit record.
+
+Attempted to convert the five variables to Vercel `sensitive` type without changing their values. Vercel rejected the operation because integration-managed environment variables cannot be changed to Sensitive through the project environment-variable API. No environment-variable values were changed.
+
+**Required security action:** rotate the affected credentials with the Upstash/QStash provider, then reconfigure the integration or replace its readable variables with manually managed Sensitive variables after validating the integration's supported setup. Coordinate a controlled redeploy and verify queue/rate-limit operations. Do not delete the integration variables before replacement values are installed.
+
+Vercel production configuration also contains a sensitive `CRON_SECRET`; the separate GitHub Actions secret `GROWTHMANAGER_CRON_SECRET` remains empty/unavailable and is the cause of the scheduled worker failure. Do not copy or print either secret in logs.
+
+## Media storage remediation
+
+- Confirmed `src/lib/media-storage.ts` defaults to the private bucket name `growthmanager-media`, and media upload/download routes require that bucket.
+- Production had no Storage buckets and no Storage objects. The media upload path would therefore fail when requesting a signed upload URL.
+- Created the private `growthmanager-media` bucket in the existing GrowthManager Supabase project through Supabase migration `20261231084209_create_private_growthmanager_media_bucket`.
+- Verified `public=false`, 100 MiB file limit, and the full MIME allowlist required by `validateMediaUpload`.
+- Added the matching source migration at `supabase/migrations/20261231084209_create_private_growthmanager_media_bucket.sql`.
+- Added Vercel production config `SUPABASE_MEDIA_BUCKET=growthmanager-media`. No secret values were added or changed.
+- Existing storage objects remain zero; no user data was changed. Signed-upload and signed-download end-to-end checks remain pending.
+
+## Existing mobile-navigation PR reconciliation
+
+- PR #42 and PR #43 both change only `src/components/dashboard-shell.tsx`.
+- PR #42 CI run `48947565185` failed at TypeScript; all later checks were skipped.
+- PR #43 CI run `48978705710` passed and is based on PR #41's stabilization branch. It includes the same mobile sidebar behavior plus focus management, Escape handling, focus restoration, modal semantics, and scroll locking.
+- PR #43 is the stronger implementation; PR #42 is duplicate scope and should be closed as superseded after PR #43 is integrated. Neither was merged in this audit.
+
+## Updated verification snapshot
+
+- Audit branch CI run `52932979567` completed with failure at TypeScript: 92 errors across 29 existing files. The new n8n settings action/page files introduced no additional TypeScript diagnostics in that run.
+- ESLint, unit tests, migration recovery, tenant-isolation tests, and production build remained skipped due to the workflow's fail-fast step ordering.
+- The current CI workflow itself needs remediation so independent checks still run after a TypeScript failure; this is an outstanding CI improvement.
