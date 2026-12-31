@@ -148,3 +148,33 @@ jobs:
       - name: Production build
         if: ${{ !cancelled() && steps.prisma_generate.outcome == 'success' }}
         run: npm run build
+
+  dependency-lockfile:
+    name: Generate updated dependency lockfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Resolve patched direct and transitive dependencies
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm update --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit fix --package-lock-only --no-fund || true
+
+      - name: Verify the refreshed lockfile installs cleanly
+        run: npm ci --include=optional --no-audit --no-fund
+
+      - name: Upload refreshed lockfile for reviewed commit
+        uses: actions/upload-artifact@v4
+        with:
+          name: growthmanager-dependency-lockfile
+          path: package-lock.json
+          if-no-files-found: error
