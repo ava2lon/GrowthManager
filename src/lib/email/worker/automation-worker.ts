@@ -247,6 +247,24 @@ export async function processAutomationExecutions(): Promise<{
   let completed = 0;
   let failed = 0;
 
+  // A crashed worker can leave executions RUNNING indefinitely. There is no
+  // lease/heartbeat column yet, so expire old claims to FAILED (never replay
+  // side-effecting actions automatically). A future lease-based retry design
+  // must add an idempotency key per action before retrying these executions.
+  const staleExecutionCutoff = new Date(now.getTime() - 30 * 60 * 1000);
+  const expiredClaims = await db.emailAutomationExecution.updateMany({
+    where: {
+      status: "RUNNING",
+      startedAt: {lt: staleExecutionCutoff},
+    },
+    data: {
+      status: "FAILED",
+      errorMessage: "Execution claim expired after worker interruption; automatic replay was prevented to avoid duplicate side effects.",
+      completedAt: now,
+    },
+  });
+  failed += expiredClaims.count;
+
   // Find pending automation executions
   const executions = await db.emailAutomationExecution.findMany({
     where: {
