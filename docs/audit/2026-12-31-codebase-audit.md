@@ -103,3 +103,19 @@ The 273 route/page files include public authentication and invitation pages, das
 - Change commit: `dbb5765c303adb64519ae50630c455bdab1dd0f4`.
 - The endpoint still contains a confirmed placeholder implementation: metrics are populated with literal zeroes and a source comment says provider fetching is not implemented. The route also calculates but does not apply the date range and accepts page/limit without paginating accounts. This feature remains PARTIAL/PLACEHOLDER and must not be marked complete. A follow-up implementation should use the existing provider analytics snapshot models and tests, or a real provider fetch path, rather than synthetic values.
 - CI must be rerun on the updated audit branch before this remediation is considered verified.
+
+
+## Feature-level audit findings (targeted route inspection)
+
+| ID | Severity | Area | Confirmed issue | Status |
+|---|---|---|---|---|
+| AUD-008 | P1 | Email automations UI | The list links to `/dashboard/email/automations/new`, `/[automationId]`, `/[automationId]/edit`, and `/[automationId]/delete`, but the repository contains only `src/app/dashboard/email/automations/page.tsx`. Those linked pages do not exist. | Confirmed broken navigation. |
+| AUD-009 | P1 | Email automations UI | Pause and Activate buttons render without `formAction`, `onClick`, or another action. They are no-ops. Delete is represented as a link to a missing route. Status filter chips render as spans and do not filter the list. | Confirmed nonfunctional controls. |
+| AUD-010 | P2 | Social analytics API/UI | `/api/v1/social/analytics` currently fills all metrics with zeroes, leaves the date range unused, and does not paginate accounts despite accepting page/limit. The social analytics page therefore displays synthetic values rather than verified provider metrics. | Confirmed placeholder; remains unresolved. |
+| AUD-011 | P2 | Automated test coverage | Package scripts and CI define Vitest unit tests and one PostgreSQL tenant-isolation integration test, but no E2E/browser test runner or E2E script is configured. | Confirmed coverage gap. |
+
+Targeted route inspection confirms that route-file count alone overstates product completeness. Email automation list controls and detail/edit/create/delete navigation are not fully implemented even though a collection API supports GET/POST. The UI requires real server-side workspace-scoped lifecycle actions and corresponding routes before the feature can be marked complete.
+
+## Remediation boundary
+
+The first code fix addresses the current production build-blocking `any` cast only. It does not convert the social analytics placeholder into real analytics and does not claim email automation UI completeness. Those remain explicit remediation tasks. No mock metrics, fake API success, or dummy records were introduced.
