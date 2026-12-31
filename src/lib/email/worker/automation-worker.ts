@@ -372,7 +372,7 @@ export async function processAutomationExecutions(): Promise<{
     });
 
     const rawActions: unknown = execution.automation.actionsJson;
-    if (!Array.isArray(rawActions) || !rawActions.every(isAutomationStep)) {
+    if (!Array.isArray(rawActions) || rawActions.length > MAX_EXECUTION_STEPS || !rawActions.every(isAutomationStep)) {
       await db.emailAutomationExecution.update({
         where: { id: execution.id, workspaceId },
         data: { status: "FAILED", errorMessage: "Automation actions have an invalid schema.", completedAt: now },
@@ -395,8 +395,11 @@ export async function processAutomationExecutions(): Promise<{
     let step = execution.currentStep;
     let hasError = false;
     let deferred = false;
+    let failureMessage = "Action failed";
+    let stepsExecuted = 0;
 
-    while (step < actions.length && step < MAX_EXECUTION_STEPS) {
+    while (step < actions.length && stepsExecuted < MAX_EXECUTION_STEPS) {
+      stepsExecuted++;
       const action = actions[step];
 
       if (action.type === "DELAY") {
@@ -413,9 +416,10 @@ export async function processAutomationExecutions(): Promise<{
           amount < 1 ||
           amount > 365 ||
           typeof unit !== "string" ||
-          !(unit in unitMilliseconds)
+          !Object.hasOwn(unitMilliseconds, unit)
         ) {
           hasError = true;
+          failureMessage = "Delay action requires an integer amount from 1 to 365 and a supported time unit.";
           break;
         }
 
@@ -442,16 +446,22 @@ export async function processAutomationExecutions(): Promise<{
           // Skip to next action or exit based on config
           const {elseAction} = condition as {elseAction?: number};
           if (elseAction !== undefined) {
+            if (!Number.isInteger(elseAction) || elseAction < 0 || elseAction > actions.length) {
+              hasError = true;
+              failureMessage = "Condition action has an invalid elseAction step index.";
+              break;
+            }
             step = elseAction;
             continue;
-          } else {
-            break; // Exit automation
           }
+          step = actions.length;
+          break; // A false condition without an else branch ends the automation.
         }
       } else {
         const result = await executeAction(action, context, provider, credentials, workspaceId);
         if (!result.success) {
           hasError = true;
+          failureMessage = result.error ?? "Action failed";
           break;
         }
       }
@@ -469,11 +479,15 @@ export async function processAutomationExecutions(): Promise<{
       processed++;
       continue;
     }
+    if (!hasError && step < actions.length && stepsExecuted >= MAX_EXECUTION_STEPS) {
+      hasError = true;
+      failureMessage = "Automation exceeded its maximum execution step count.";
+    }
 
     if (hasError) {
       await db.emailAutomationExecution.update({
         where: {id: execution.id, workspaceId},
-        data: {status: "FAILED", errorMessage: "Action failed", completedAt: now},
+        data: {status: "FAILED", errorMessage: failureMessage, completedAt: now},
       });
       failed++;
     } else if (step >= actions.length) {
