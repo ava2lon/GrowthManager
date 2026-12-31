@@ -486,7 +486,7 @@ export async function processAutomationExecutions(): Promise<{
       });
       await db.emailAutomation.update({
         where: {id: execution.automationId, workspaceId},
-        data: {executionCount: {increment: 1}, lastExecutedAt: now},
+        data: {lastExecutedAt: now},
       });
       completed++;
     } else {
@@ -502,6 +502,33 @@ export async function processAutomationExecutions(): Promise<{
   return {processed, completed, failed};
 }
 
+const entryCriteriaSchema: z.ZodType<unknown> = z.lazy(() =>
+  z.union([
+    z.object({
+      field: z.string().min(1).max(128),
+      operator: z.enum(["equals", "not_equals", "contains", "not_contains", "greater_than", "less_than", "exists"]),
+      value: z.unknown().optional(),
+    }).strict(),
+    z.object({
+      logic: z.enum(["AND", "OR"]).default("AND"),
+      conditions: z.array(entryCriteriaSchema).min(1).max(25),
+    }).strict(),
+  ])
+);
+
+async function matchesEntryCriteria(value: unknown, context: AutomationContext): Promise<boolean> {
+  if (value === null || value === undefined) return true;
+  const parsed = entryCriteriaSchema.safeParse(value);
+  if (!parsed.success) return false;
+  if (isRecord(parsed.data) && Array.isArray(parsed.data.conditions)) {
+    const results = await Promise.all(parsed.data.conditions.map((condition) =>
+      matchesEntryCriteria(condition, context)
+    ));
+    return parsed.data.logic === "OR" ? results.some(Boolean) : results.every(Boolean);
+  }
+  return evaluateCondition(parsed.data as Record<string, unknown>, context);
+}
+
 export async function triggerAutomation(
   workspaceId: string,
   triggerType: string,
@@ -511,31 +538,62 @@ export async function triggerAutomation(
   const parsedTriggerType = z.nativeEnum(EmailAutomationTriggerType).safeParse(triggerType);
   if (!parsedTriggerType.success) return 0;
 
-  const automations = await db.emailAutomation.findMany({
-    where: {
-      workspaceId,
-      triggerType: parsedTriggerType.data,
-      status: "ACTIVE",
-    },
-    select: {id: true},
+  const contact = await db.contact.findFirst({
+    where: {id: contactId, workspaceId, isDeleted: false},
+    select: {id: true, email: true, firstName: true, lastName: true},
   });
+  if (!contact) return 0;
+
+  const automations = await db.emailAutomation.findMany({
+    where: {workspaceId, triggerType: parsedTriggerType.data, status: "ACTIVE"},
+    select: {id: true, entryCriteriaJson: true, maxExecutions: true},
+  });
+
+  const context: AutomationContext = {
+    contactId,
+    triggerData,
+    variables: {
+      contactEmail: contact.email,
+      contactFirstName: contact.firstName || "",
+      contactLastName: contact.lastName || "",
+      ...triggerData,
+    },
+  };
 
   let triggered = 0;
   for (const automation of automations) {
-    // Check entry criteria if defined
-    // For now, trigger all matching automations
-    
-    await db.emailAutomationExecution.create({
-      data: {
-        workspaceId,
-        automationId: automation.id,
-        contactId,
-        status: "PENDING",
-        currentStep: 0,
-        contextJson: toPrismaJsonObject(triggerData),
-      },
+    if (!await matchesEntryCriteria(automation.entryCriteriaJson, context)) continue;
+
+    // Reserve the execution slot and enqueue atomically. The conditional
+    // increment prevents concurrent trigger events exceeding maxExecutions.
+    const created = await db.$transaction(async (tx) => {
+      const reservation = await tx.emailAutomation.updateMany({
+        where: {
+          id: automation.id,
+          workspaceId,
+          status: "ACTIVE",
+          OR: [
+            {maxExecutions: null},
+            {maxExecutions: {gt: tx.emailAutomation.fields.executionCount}},
+          ],
+        },
+        data: {executionCount: {increment: 1}},
+      });
+      if (reservation.count !== 1) return false;
+
+      await tx.emailAutomationExecution.create({
+        data: {
+          workspaceId,
+          automationId: automation.id,
+          contactId,
+          status: "PENDING",
+          currentStep: 0,
+          contextJson: toPrismaJsonObject(triggerData),
+        },
+      });
+      return true;
     });
-    triggered++;
+    if (created) triggered++;
   }
 
   return triggered;
