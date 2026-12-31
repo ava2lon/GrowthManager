@@ -146,7 +146,7 @@ Existing project verified: `GrowthManager`, ref `gniwqrdapyeshgcjfzie`, region `
 
 - [x] Identify the existing GrowthManager Supabase project; confirm it is active.
 - [x] Read-only inspect public tables, RLS state, policy count, selected schema objects, and Prisma migration ledger.
-- [x] Verify the exact checksum of the December 12 schema-recovery migration against production.
+- [x] Verify all 50 applied Prisma migration file checksums against production; all 50 match.
 - [x] Identify the single pending repository migration and its missing live columns.
 - [ ] Verify a fresh Supabase backup/PITR restore point with the project owner.
 - [ ] Verify the production migration workflow's `PRODUCTION_DIRECT_URL` secret and environment approval without exposing values.
