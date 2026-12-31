@@ -146,10 +146,7 @@ async function executeAction(
     }
 
     case "DELAY": {
-      const {amount, unit} = action.config as {amount: number; unit: "minutes" | "hours" | "days"};
-      const ms = unit === "minutes" ? amount * 60 * 1000 : unit === "hours" ? amount * 60 * 60 * 1000 : amount * 24 * 60 * 60 * 1000;
-      await new Promise(resolve => setTimeout(resolve, Math.min(ms, 30000))); // Cap at 30s for worker
-      return {success: true};
+      return {success: false, error: "Delay actions must be scheduled by the automation worker."};
     }
 
     case "ADD_TAG": {
@@ -300,7 +297,16 @@ export async function processAutomationExecutions(): Promise<{
 
   for (const execution of executions) {
     const workspaceId = execution.workspaceId;
-    
+    const storedContext = isRecord(execution.contextJson) ? execution.contextJson : {};
+    const resumeAtValue = storedContext.__growthManagerResumeAt;
+    if (typeof resumeAtValue === "string") {
+      const resumeAt = Date.parse(resumeAtValue);
+      if (Number.isFinite(resumeAt) && resumeAt > now.getTime()) continue;
+    }
+    const triggerContext = Object.fromEntries(
+      Object.entries(storedContext).filter(([key]) => key !== "__growthManagerResumeAt")
+    );
+
     // Check frequency cap
     if (execution.automation.frequencyCap && execution.automation.frequencyPeriod) {
       const periodStart = new Date();
@@ -377,21 +383,58 @@ export async function processAutomationExecutions(): Promise<{
     const actions: AutomationStep[] = rawActions.filter(isAutomationStep);
     const context: AutomationContext = {
       contactId: execution.contactId,
-      triggerData: (execution.contextJson as Record<string, unknown>) || {},
+      triggerData: triggerContext,
       variables: {
         contactEmail: execution.contact.email,
         contactFirstName: execution.contact.firstName || "",
         contactLastName: execution.contact.lastName || "",
-        ...((execution.contextJson as Record<string, unknown>) || {}),
+        ...triggerContext,
       },
     };
 
     let step = execution.currentStep;
     let hasError = false;
+    let deferred = false;
 
     while (step < actions.length && step < MAX_EXECUTION_STEPS) {
       const action = actions[step];
-      
+
+      if (action.type === "DELAY") {
+        const amount = action.config.amount;
+        const unit = action.config.unit;
+        const unitMilliseconds: Record<string, number> = {
+          minutes: 60 * 1000,
+          hours: 60 * 60 * 1000,
+          days: 24 * 60 * 60 * 1000,
+        };
+        if (
+          typeof amount !== "number" ||
+          !Number.isSafeInteger(amount) ||
+          amount < 1 ||
+          amount > 365 ||
+          typeof unit !== "string" ||
+          !(unit in unitMilliseconds)
+        ) {
+          hasError = true;
+          break;
+        }
+
+        const resumeAt = new Date(now.getTime() + amount * unitMilliseconds[unit]);
+        await db.emailAutomationExecution.update({
+          where: {id: execution.id, workspaceId},
+          data: {
+            status: "PENDING",
+            currentStep: step + 1,
+            contextJson: toPrismaJsonObject({
+              ...triggerContext,
+              __growthManagerResumeAt: resumeAt.toISOString(),
+            }),
+          },
+        });
+        deferred = true;
+        break;
+      }
+
       if (action.type === "CONDITION") {
         const condition = action.config as Record<string, unknown>;
         const result = await evaluateCondition(condition, context);
@@ -420,6 +463,11 @@ export async function processAutomationExecutions(): Promise<{
         where: {id: execution.id, workspaceId},
         data: {currentStep: step},
       });
+    }
+
+    if (deferred) {
+      processed++;
+      continue;
     }
 
     if (hasError) {
