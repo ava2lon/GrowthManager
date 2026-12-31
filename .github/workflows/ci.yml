@@ -17,7 +17,7 @@ jobs:
   quality:
     name: Validate, test, and build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     services:
       postgres:
@@ -52,58 +52,83 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
-      - name: Install dependencies
-        run: npm install --include=optional --no-audit --no-fund
+      - name: Install locked dependencies
+        id: install_dependencies
+        run: npm ci --include=optional --no-audit --no-fund
 
       - name: Validate Prisma schema
+        id: prisma_validate
+        if: ${{ !cancelled() && steps.install_dependencies.outcome == 'success' }}
         run: npx prisma validate
 
       - name: Generate Prisma Client
+        id: prisma_generate
+        if: ${{ !cancelled() && steps.prisma_validate.outcome == 'success' }}
         run: npm run db:generate
 
       - name: TypeScript
+        if: ${{ !cancelled() && steps.prisma_generate.outcome == 'success' }}
         run: npm run typecheck
 
       - name: ESLint
+        if: ${{ !cancelled() && steps.install_dependencies.outcome == 'success' }}
         run: npm run lint
 
+      - name: Dependency vulnerability audit
+        if: ${{ !cancelled() && steps.install_dependencies.outcome == 'success' }}
+        run: npm audit --audit-level=high
+
       - name: Unit tests
+        if: ${{ !cancelled() && steps.prisma_generate.outcome == 'success' }}
         run: npm test
 
       - name: Create disposable tenant-test database
+        id: create_tenant_database
+        if: ${{ !cancelled() && steps.install_dependencies.outcome == 'success' }}
         run: createdb --host=localhost --username=postgres growthmanager_test_ci
         env:
           PGPASSWORD: postgres
 
       - name: Apply migrations to disposable tenant-test database
+        id: apply_tenant_migrations
+        if: ${{ !cancelled() && steps.create_tenant_database.outcome == 'success' && steps.prisma_generate.outcome == 'success' }}
         run: npx prisma migrate deploy
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_test_ci
           DIRECT_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_test_ci
 
       - name: Create disposable Prisma shadow database
+        id: create_shadow_database
+        if: ${{ !cancelled() && steps.install_dependencies.outcome == 'success' }}
         run: createdb --host=localhost --username=postgres growthmanager_shadow_ci
         env:
           PGPASSWORD: postgres
 
       - name: Verify migrations match the Prisma data model
+        if: ${{ !cancelled() && steps.create_shadow_database.outcome == 'success' && steps.prisma_generate.outcome == 'success' }}
         run: npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url "$SHADOW_DATABASE_URL" --exit-code
         env:
           SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_shadow_ci
 
       - name: Install PostgreSQL client for migration recovery tests
+        id: install_postgres_client
+        if: ${{ !cancelled() && steps.install_dependencies.outcome == 'success' }}
         run: |
           sudo apt-get update
           sudo apt-get install --yes postgresql-client
 
       - name: Test idempotent migration recovery and populated-data preservation
+        if: ${{ !cancelled() && steps.install_postgres_client.outcome == 'success' && steps.apply_tenant_migrations.outcome == 'success' }}
         run: bash scripts/test-migration-recovery.sh
         env:
           DIRECT_URL: postgresql://postgres:postgres@localhost:5432/growthmanager_test_ci
 
       - name: PostgreSQL tenant-isolation tests
+        if: ${{ !cancelled() && steps.apply_tenant_migrations.outcome == 'success' && steps.prisma_generate.outcome == 'success' }}
         run: npm run test:integration
 
       - name: Production build
+        if: ${{ !cancelled() && steps.prisma_generate.outcome == 'success' }}
         run: npm run build
