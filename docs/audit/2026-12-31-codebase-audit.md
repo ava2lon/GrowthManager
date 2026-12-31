@@ -153,3 +153,33 @@ Existing project verified: `GrowthManager`, ref `gniwqrdapyeshgcjfzie`, region `
 - [ ] Re-run Prisma migration status and read-only schema checks after application.
 - [ ] Verify the production app connection role and tenant isolation strategy; no public RLS policies currently exist.
 - [ ] Review and prioritize the 127 unindexed foreign-key findings and 358 unused-index findings with workload evidence.
+
+
+## Fresh CI baseline and second remediation batch
+
+### Current main-derived TypeScript check
+
+A fresh PR CI run against the audit branch after the first bounded change ran `prisma validate` and `prisma generate` successfully, then failed TypeScript. The compiler emitted **92 errors across 29 files**. ESLint, unit tests, disposable database/migration tests, tenant-isolation tests, and production build were skipped because the workflow stops after the TypeScript failure.
+
+Error families include:
+- Missing Prisma namespace imports in agent API routes.
+- Incorrect Prisma select/result shapes in email analytics and SEO endpoints.
+- Invalid comparisons of fetched records with string IDs in SEO handlers.
+- AI-agent execution view models referring to absent properties and un-narrowed JSON/enum values.
+- Email/n8n/SEO/social AI tools writing fields that do not match the generated Prisma client.
+- Analytics aggregation/report types inconsistent with the current Prisma model.
+- Billing JSON nullability, provider union, Stripe SDK, duplicate object property, and refund transaction type issues.
+- Email provider credentials, delivery payload, and worker typing mismatches.
+- SEO audit crawler result, issue category, and create payload mismatches.
+- Duplicate property in social inbox moderation.
+
+The exact compiler output is available in GitHub Actions run `52932039903`. The earlier archived 683-error file is not the current baseline.
+
+### n8n settings feature
+
+- Confirmed `src/app/dashboard/integrations/n8n/settings/page.tsx` had an empty server action (`async (fd) => {}`), so Save Settings performed no operation.
+- The page's API counterpart reads and writes the three Integration fields missing from production.
+- Added a workspace-ADMIN-gated server action with Zod validation, a transactional upsert + activity log, path revalidation, and explicit success/error state.
+- Added a client form using React `useActionState`, pending-state submission lock, accessible labels, and live success/error feedback.
+- Changed the page to require ADMIN and render the functional form.
+- Changes are on the audit branch and are NOT yet CI-verified. The production settings page will still require the pending additive database migration before its Prisma select can succeed.
