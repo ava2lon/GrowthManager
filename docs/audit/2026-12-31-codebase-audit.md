@@ -95,3 +95,11 @@ The 273 route/page files include public authentication and invitation pages, das
 
 - PR #44 triggered CI run 52931748143 against the audit branch.
 - At the time of the last poll, dependency installation was in progress; all subsequent checks were pending. Do not treat this run as passed until its final conclusion is recorded.
+
+
+## First bounded remediation batch
+
+- Added the generated Prisma `SocialProvider` type to `src/app/api/v1/social/analytics/route.ts` and replaced the unsafe `provider as any` cast with `provider as SocialProvider`. This matches the already-CI-verified implementation in PR #41 and preserves query behavior.
+- Change commit: `dbb5765c303adb64519ae50630c455bdab1dd0f4`.
+- The endpoint still contains a confirmed placeholder implementation: metrics are populated with literal zeroes and a source comment says provider fetching is not implemented. The route also calculates but does not apply the date range and accepts page/limit without paginating accounts. This feature remains PARTIAL/PLACEHOLDER and must not be marked complete. A follow-up implementation should use the existing provider analytics snapshot models and tests, or a real provider fetch path, rather than synthetic values.
+- CI must be rerun on the updated audit branch before this remediation is considered verified.
