@@ -73,3 +73,25 @@ The 273 route/page files include public authentication and invitation pages, das
 - [ ] Re-run all affected checks after each batch.
 - [ ] Reconcile and merge only verified PRs under repository policy.
 - [ ] Publish final evidence-based production-readiness decision.
+
+
+## Expanded production and PR verification
+
+| ID | Severity | Finding | Evidence | Status |
+|---|---|---|---|---|
+| AUD-005 | P0 | The latest production-target Vercel deployment for current `main` failed its production build. The build compiled successfully, then Next.js lint/type validation stopped on `src/app/api/v1/social/analytics/route.ts:42:48` with `@typescript-eslint/no-explicit-any`. | Deployment `dpl_D2GBjmxjKkLs1WcS34XvW3AbHzEg`; Vercel build events. | Confirmed. PR #41 contains changes to this route and has a successful CI run. |
+| AUD-006 | P1 | The latest READY production deployment in the Vercel history returned by the project query is from 2026-10-21; the newer production deployment for current main is ERROR. | Vercel deployment history; latest READY production deployment `dpl_3AjJ5AgQzbnSd8gJ3mTJQTJMvKo3`. | Confirmed from available deployment history. |
+| AUD-007 | P1 | The scheduled GitHub Actions worker workflow is repeatedly failing because the `GROWTHMANAGER_CRON_SECRET` Actions secret is empty. All seven worker steps fail at the shell non-empty check, before making any HTTP request. | Run 52882126607, job 163713166564 decoded logs. | Confirmed; secret configuration must be performed by an authorized repository/environment owner. |
+
+### PR #41 verification and migration gate
+
+- PR #41 (`fix/build-lint-blockers-round2`) has a successful CI run: run 48945523547. All configured stages completed successfully, including Prisma validation/generation, TypeScript, ESLint, unit tests, clean migration deployment, populated migration recovery, Prisma migration diff, PostgreSQL tenant-isolation tests, and production build.
+- Its Vercel preview deployment is `READY`, but the preview is dated 2026-12-12; browser smoke tests were not performed in this audit.
+- The PR adds a 4,548-line Prisma schema reconciliation migration. Static review found one explicit default-removal statement: `ALTER TABLE "N8nWorkflow" ALTER COLUMN "tags" DROP DEFAULT;`. No other DROP/RENAME statement matched the conservative static scan. This is not a substitute for inspecting the live database definition and migration diff.
+- The PR's own recovery document records production schema/migration-history drift and requires a fresh verified backup/PITR restore point, read-only schema audit, review of pending migration diffs, production environment approval, and post-deploy verification.
+- Therefore PR #41 is CI-green but is not authorized for production merge/deployment until the production database gate and runtime smoke tests are satisfied.
+
+### Audit PR CI
+
+- PR #44 triggered CI run 52931748143 against the audit branch.
+- At the time of the last poll, dependency installation was in progress; all subsequent checks were pending. Do not treat this run as passed until its final conclusion is recorded.
