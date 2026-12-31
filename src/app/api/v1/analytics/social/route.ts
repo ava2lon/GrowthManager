@@ -95,7 +95,7 @@ function sumSnapshots(snapshots: Snapshot[], aliases: string[]): number {
 function followerCount(snapshot: Snapshot): number | null {
   const value = numericMetric(snapshot.metrics, new Set([
     "followercount", "followerscount", "followers", "subscribercount", "subscriberscount",
-    "subscribersgained", "pagefollowers", "totalfollowers",
+    "pagefollowers", "totalfollowers",
   ]));
   return value > 0 ? value : null;
 }
@@ -203,7 +203,7 @@ export async function GET(request: Request) {
 
     const totalImpressions = sumSnapshots(mediaSnapshots, [
       "impressions", "impression", "impression_count", "impressions_count", "views", "page_media_view", "page_total_media_view_unique",
-      "post_media_view", "video_views", "view_count", "outbound_clicks",
+      "post_media_view", "video_views", "view_count",
     ]);
     const totalEngagements = sumSnapshots(mediaSnapshots, [
       "engagements", "engagement", "total_interactions", "post_engagements", "likes",
