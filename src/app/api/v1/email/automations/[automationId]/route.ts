@@ -64,7 +64,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         where: { workspaceId: workspaceContext.workspace.id, provider: "resend", status: "CONNECTED", credentialsEncrypted: { not: null } },
         select: { id: true },
       });
-      if (!integration) return apiErrorResponse("PRECONDITION_FAILED", "Connect a valid Resend integration before activating email automations.", 409, requestId);
+      if (!integration) return apiErrorResponse("CONFLICT", "Connect a valid Resend integration before activating email automations.", 409, requestId);
     }
 
     const updated = await db.emailAutomation.updateMany({
