@@ -25,8 +25,8 @@
     "date-fns": "^4.4.0",
     "lucide-react": "^0.468.0",
     "nanoid": "^6.0.2",
-    "next": "15.5.28",
-    "next-auth": "5.0.0-beta.30",
+    "next": "15.5.31",
+    "next-auth": "5.0.0-beta.32",
     "react": "19.1.10",
     "react-dom": "19.1.10",
     "tailwind-merge": "^3.0.2",
@@ -41,11 +41,16 @@
     "@types/react-dom": "^19.1.7",
     "autoprefixer": "^10.4.21",
     "eslint": "^9.29.0",
-    "eslint-config-next": "15.5.6",
+    "eslint-config-next": "15.5.31",
     "postcss": "^8.5.6",
     "prisma": "6.19.0",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.8.3",
-    "vitest": "3.2.4"
+    "vitest": "4.1.12"
+  },
+  "overrides": {
+    "deepmerge-ts": "8.0.1",
+    "effect": "3.22.1",
+    "tinypool": "2.1.2"
   }
 }
