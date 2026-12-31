@@ -62,8 +62,8 @@ readonly -a APPLIED_MIGRATIONS=(
   20261212080000_reconcile_prisma_schema
 )
 
-if [[ "${#APPLIED_MIGRATIONS[@]}" -ne 49 ]]; then
-  echo "Expected exactly 49 production-applied migrations; found ${#APPLIED_MIGRATIONS[@]}." >&2
+if [[ "${#APPLIED_MIGRATIONS[@]}" -ne 50 ]]; then
+  echo "Expected exactly 50 production-applied migrations; found ${#APPLIED_MIGRATIONS[@]}." >&2
   exit 1
 fi
 
@@ -97,7 +97,7 @@ fi
 export DATABASE_URL="$RECOVERY_DATABASE_URL"
 export DIRECT_URL="$RECOVERY_DATABASE_URL"
 
-echo "Recreating the current production Prisma migration ledger (49 applied, one pending)."
+echo "Recreating the current production Prisma migration ledger (50 applied, one pending)."
 npx prisma migrate deploy --schema "$BASELINE_DIR/schema.prisma"
 
 echo "Verifying the n8n settings migration is genuinely pending in the baseline."
@@ -218,8 +218,8 @@ BEGIN
     RAISE EXCEPTION 'Pending n8n settings migration was not recorded as successfully applied';
   END IF;
 
-  IF (SELECT COUNT(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL) <> 50 THEN
-    RAISE EXCEPTION 'Expected 50 successfully applied migrations after upgrade';
+  IF (SELECT COUNT(*) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL) <> 51 THEN
+    RAISE EXCEPTION 'Expected 51 successfully applied migrations after upgrade';
   END IF;
 END
 $upgrade$;
