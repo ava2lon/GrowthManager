@@ -13,7 +13,7 @@ The December 12, 2026 schema-recovery migration is already applied in production
 - Migration: `20261212080000_reconcile_prisma_schema`
 - `finished_at`: 2026-12-12
 - `rolled_back_at`: NULL
-- The SHA-256 checksum of the repository migration file exactly matches the production `public._prisma_migrations.checksum`.
+- All 50 successfully applied repository Prisma migration files were independently SHA-256 checked against their production `public._prisma_migrations.checksum` values; all 50 match.
 
 Production has **50 successfully applied Prisma migrations**. The repository branch contains 51 Prisma migrations. Exactly one repository migration is still pending:
 
