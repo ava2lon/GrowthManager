@@ -15,7 +15,7 @@ The December 12, 2026 schema-recovery migration is already applied in production
 - `rolled_back_at`: NULL
 - The SHA-256 checksum of the repository migration file exactly matches the production `public._prisma_migrations.checksum`.
 
-Production has **49 successfully applied Prisma migrations**. The repository branch contains 50 Prisma migrations. Exactly one repository migration is still pending:
+Production has **50 successfully applied Prisma migrations**. The repository branch contains 51 Prisma migrations. Exactly one repository migration is still pending:
 
 `20261107170000_add_n8n_settings_fields`
 
@@ -43,7 +43,7 @@ The December 12 recovery migration created the schema objects that were missing 
 - Website tracking enum and tables
 - The other selected schema objects checked in the audit (17/17 present).
 
-The earlier November 11 report below is historical. Its eight-migration recovery sequence must not be replayed or treated as the current production state. The current production state is 49 successful Prisma migrations, including the verified December 12 reconciliation migration, with only the n8n settings migration pending.
+The earlier November 11 report below is historical. Its eight-migration recovery sequence must not be replayed or treated as the current production state. The current production state is 50 successful Prisma migrations, including the verified December 12 reconciliation migration, with only the n8n settings migration pending.
 
 ## Production migration safety gate
 
@@ -71,7 +71,7 @@ Before applying:
 
 ## CI migration coverage
 
-The audit remediation branch updates `scripts/test-populated-migration-upgrade.sh` to reconstruct the current 49-entry production ledger, verify the three Integration columns are absent, seed representative existing records, apply the single pending n8n settings migration, and assert the records remain and defaults are applied.
+The audit remediation branch updates `scripts/test-populated-migration-upgrade.sh` to reconstruct the current 50-entry production ledger, verify the three Integration columns are absent, seed representative existing records, apply the single pending n8n settings migration, and assert the records remain and defaults are applied.
 
 That updated test is pending CI verification. It is not a substitute for production backup, approval, or post-deploy checks.
 
