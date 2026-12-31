@@ -41,6 +41,28 @@ function numericMetric(value: unknown, aliases: ReadonlySet<string>): number {
   if (value === null || typeof value !== "object") return 0;
 
   const object = value as JsonObject;
+  const namedMetric = typeof object.name === "string" ? normalizeMetricName(object.name) : null;
+  if (namedMetric && aliases.has(namedMetric)) {
+    return numericMetric(object.values ?? object.value ?? object.totalValue, new Set(["value", "count", "totalvalue"]));
+  }
+  const headers = Array.isArray(object.columnHeaders) ? object.columnHeaders : null;
+  const rows = Array.isArray(object.rows) ? object.rows : null;
+  if (headers && rows) {
+    const indexes = headers.flatMap((header, index) => {
+      const name = asObject(header).name;
+      return typeof name === "string" && aliases.has(normalizeMetricName(name)) ? [index] : [];
+    });
+    if (indexes.length) {
+      return rows.reduce((sum, row) => {
+        if (!Array.isArray(row)) return sum;
+        return sum + indexes.reduce((rowSum, index) => {
+          const cell = row[index];
+          const number = typeof cell === "number" ? cell : typeof cell === "string" && cell.trim() ? Number(cell) : 0;
+          return rowSum + (Number.isFinite(number) ? number : 0);
+        }, 0);
+      }, 0);
+    }
+  }
   let total = 0;
   for (const [key, child] of Object.entries(object)) {
     if (aliases.has(normalizeMetricName(key))) {
@@ -72,7 +94,7 @@ function sumSnapshots(snapshots: Snapshot[], aliases: string[]): number {
 
 function followerCount(snapshot: Snapshot): number | null {
   const value = numericMetric(snapshot.metrics, new Set([
-    "followercount", "followerscount", "subscribercount", "subscriberscount",
+    "followercount", "followerscount", "followers", "subscribercount", "subscriberscount",
     "subscribersgained", "pagefollowers", "totalfollowers",
   ]));
   return value > 0 ? value : null;
@@ -180,7 +202,7 @@ export async function GET(request: Request) {
       .sort((a, b) => a.date.localeCompare(b.date));
 
     const totalImpressions = sumSnapshots(mediaSnapshots, [
-      "impressions", "impression", "views", "page_media_view", "page_total_media_view_unique",
+      "impressions", "impression", "impression_count", "impressions_count", "views", "page_media_view", "page_total_media_view_unique",
       "post_media_view", "video_views", "view_count", "outbound_clicks",
     ]);
     const totalEngagements = sumSnapshots(mediaSnapshots, [
