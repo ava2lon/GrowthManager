@@ -163,6 +163,11 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Update npm CLI to current stable
+        run: |
+          npm install --global npm@12.2.3
+          npm --version
+
       - name: Resolve patched direct and transitive dependencies
         run: |
           rm -f package-lock.json
