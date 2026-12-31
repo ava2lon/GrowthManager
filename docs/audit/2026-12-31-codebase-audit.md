@@ -244,3 +244,36 @@ Vercel production configuration also contains a sensitive `CRON_SECRET`; the sep
 - Audit branch CI run `52932979567` completed with failure at TypeScript: 92 errors across 29 existing files. The new n8n settings action/page files introduced no additional TypeScript diagnostics in that run.
 - ESLint, unit tests, migration recovery, tenant-isolation tests, and production build remained skipped due to the workflow's fail-fast step ordering.
 - The current CI workflow itself needs remediation so independent checks still run after a TypeScript failure; this is an outstanding CI improvement.
+
+
+## Production environment readiness matrix
+
+The Vercel production environment was compared by key name (values were not decrypted) against `.env.example` and the OAuth/AI provider code.
+
+| Integration | Missing production configuration | Confirmed application behavior |
+|---|---|---|
+| Meta / Facebook / Instagram | `META_APP_ID`, `META_APP_SECRET`, `META_REDIRECT_URI` | Connect route cannot start OAuth without these values. |
+| TikTok | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_REDIRECT_URI` | Connect route cannot start OAuth without these values. |
+| YouTube | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REDIRECT_URI` | Connect route cannot start OAuth without these values. |
+| LinkedIn | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `LINKEDIN_REDIRECT_URI`, `LINKEDIN_API_VERSION` | Connect route redirects to `not_configured` without these values. |
+| Pinterest | `PINTEREST_APP_ID`, `PINTEREST_APP_SECRET`, `PINTEREST_REDIRECT_URI` | Connect route redirects to `not_configured` without these values. |
+| X | `X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_REDIRECT_URI` | Connect route redirects to `not_configured` without these values. |
+| Environment-backed AI generation | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY` | `isAIProviderConfigured` returns false; `generateWithProvider` raises `NOT_CONFIGURED` for these providers. |
+
+These are configuration blockers, not code defects. No credentials were invented or added. Configure provider app credentials in Vercel as Sensitive variables and register the exact HTTPS callback URLs with each provider before marking these integrations operational. AI agent providers that use workspace-stored encrypted credentials are a separate path and were not classified as disabled solely from the missing environment keys.
+
+Other optional values missing from production include `NEXT_PUBLIC_APP_URL`, `RESEND_WEBHOOK_SECRET`, `INTEGRATION_ENCRYPTION_KEY_PREVIOUS`, `INTEGRATION_ENCRYPTION_KEY_PREVIOUS_ID`, and `N8N_ALLOWED_HOSTS`. These were not classified as blockers without a confirmed runtime dependency.
+
+## Production migration recovery test correction
+
+The existing PR #41 script `scripts/test-populated-migration-upgrade.sh` claimed to reproduce the exact production Prisma ledger but its fixture contained only 35 applied migration names. The live production ledger has 49 successfully applied migration records, including later n8n, scheduler, website tracking, API-key/idempotency, and the December 12 schema-recovery migration. Its only missing repository migration is `20261107170000_add_n8n_settings_fields`.
+
+Updated the script on the stacked audit branch to:
+- Reconstruct the exact 49-entry production ledger observed read-only on 2026-12-31.
+- Assert the three n8n settings columns are absent before the pending migration.
+- Seed representative User, Workspace, Brand, Campaign, ContentPost, and Integration rows.
+- Apply the one pending migration using `prisma migrate deploy`.
+- Verify all seeded records remain and the three Integration columns receive defaults (false, 60, 30).
+- Verify the pending migration is recorded as successfully applied and the ledger has 50 successful migrations.
+
+The updated populated-upgrade test has not yet run in CI; its verification is pending.
