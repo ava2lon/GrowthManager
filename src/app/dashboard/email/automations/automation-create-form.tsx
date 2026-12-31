@@ -58,8 +58,8 @@ export function AutomationCreateForm({ templates }: { templates: TemplateOption[
       });
       const payload: unknown = await response.json().catch(() => null);
       if (!response.ok) {
-        const message = payload && typeof payload === "object" && "message" in payload
-          ? String((payload as { message: unknown }).message)
+        const message = payload && typeof payload === "object" && "error" in payload
+          ? String(((payload as { error?: { message?: unknown } }).error)?.message ?? "Could not create automation.")
           : "Could not create automation.";
         throw new Error(message);
       }
@@ -94,7 +94,7 @@ export function AutomationCreateForm({ templates }: { templates: TemplateOption[
           <label className="text-sm font-medium text-slate-700">From email<input name="fromEmail" type="email" required maxLength={254} className={inputClass} /></label>
           <label className="text-sm font-medium text-slate-700 sm:col-span-2">Email template<select name="templateId" className={inputClass}><option value="">Use the content below</option>{templates.map(template => <option key={template.id} value={template.id}>{template.name}{template.subject ? ` — ${template.subject}` : ""}</option>)}</select></label>
           <label className="text-sm font-medium text-slate-700 sm:col-span-2">Subject<input name="subject" required maxLength={200} className={inputClass} /></label>
-          <label className="text-sm font-medium text-slate-700 sm:col-span-2">HTML content<textarea name="htmlContent" required rows={8} className={inputClass + " font-mono"} /><span className="mt-1 block text-xs font-normal text-slate-500">Personalization variables such as {{contactFirstName}} and {{contactEmail}} are supported.</span></label>
+          <label className="text-sm font-medium text-slate-700 sm:col-span-2">HTML content<textarea name="htmlContent" required rows={8} className={inputClass + " font-mono"} /><span className="mt-1 block text-xs font-normal text-slate-500">Personalization variables such as {"{{contactFirstName}}"} and {"{{contactEmail}}"} are supported.</span></label>
           <label className="text-sm font-medium text-slate-700 sm:col-span-2">Plain-text content (optional)<textarea name="textContent" rows={5} className={inputClass + " font-mono"} /></label>
         </div>
       </section>
