@@ -19,11 +19,6 @@ function parseEmailProviderCredentials(value: unknown): EmailProviderCredentials
   return value as EmailProviderCredentials;
 }
 
-function isStringRecord(value: unknown): value is Record<string, string> {
-  return typeof value === "object" && value !== null && !Array.isArray(value) &&
-    Object.values(value).every((entry) => typeof entry === "string");
-}
-
 function toPrismaJsonObject(value: Record<string, unknown>): Prisma.InputJsonObject {
   const serialized = JSON.stringify(value);
   if (serialized === undefined) return {};
