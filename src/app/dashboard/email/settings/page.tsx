@@ -1,5 +1,5 @@
 import Link from "next/link";
-import {Send, Shield, Bell, Database, Key, Globe, Save, AlertCircle, CheckCircle} from "lucide-react";
+import {Send, Key, AlertCircle, CheckCircle} from "lucide-react";
 import {requireWorkspaceContext} from "@/lib/workspace";
 import {hasMinimumWorkspaceRole} from "@/lib/workspace-access";
 import {db} from "@/lib/db";
@@ -105,188 +105,23 @@ export default async function EmailSettingsPage() {
         </div>
       </section>
 
-      {/* Default Sender Settings */}
-      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600"><Globe size={20} /></span>
+      <section className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+        <div className="flex items-start gap-3">
+          <AlertCircle size={20} className="mt-0.5 shrink-0 text-amber-700" />
           <div>
-            <h2 className="font-semibold text-slate-900">Default Sender Settings</h2>
-            <p className="text-sm text-slate-500">Default values used when creating new campaigns.</p>
+            <h2 className="font-semibold text-amber-950">Advanced email settings are not configurable yet</h2>
+            <p className="mt-1 text-sm text-amber-900">
+              Sender defaults, consent and tracking preferences, retention policies, and test-email actions
+              are not currently backed by persistent workspace settings. They are intentionally not shown as
+              editable controls so the dashboard does not imply that changes are being saved.
+            </p>
+            <p className="mt-2 text-sm text-amber-900">
+              Manage provider credentials in Integrations. Configure sender identity and domain verification
+              in your Resend account until persistent workspace settings are implemented.
+            </p>
           </div>
-        </div>
-
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Default From Name</label>
-            <input
-              type="text"
-              defaultValue={resendIntegration && resendIntegration.status === "CONNECTED" ? "GrowthManager" : ""}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              placeholder="Your Company Name"
-              disabled={!canManage}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Default From Email</label>
-            <input
-              type="email"
-              defaultValue={resendIntegration && resendIntegration.status === "CONNECTED" ? "noreply@yourdomain.com" : ""}
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              placeholder="noreply@yourdomain.com"
-              disabled={!canManage}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Default Reply-To Email</label>
-            <input
-              type="email"
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              placeholder="support@yourdomain.com"
-              disabled={!canManage}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Default Preheader Text</label>
-            <input
-              type="text"
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              placeholder="Preview text for email clients"
-              disabled={!canManage}
-            />
-          </div>
-        </div>
-
-        {canManage && (
-          <div className="mt-4">
-            <button className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700">
-              <Save size={14} /> Save Defaults
-            </button>
-          </div>
-        )}
-      </section>
-
-      {/* Compliance & Consent */}
-      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-amber-50 text-amber-600"><Shield size={20} /></span>
-          <div>
-            <h2 className="font-semibold text-slate-900">Compliance & Consent</h2>
-            <p className="text-sm text-slate-500">Configure consent requirements and unsubscribe behavior.</p>
-          </div>
-        </div>
-
-        <div className="mt-6 space-y-4">
-          <SettingToggle
-            label="Require Double Opt-In"
-            description="New subscribers must confirm their email address before being added to lists."
-            defaultChecked={false}
-            disabled={!canManage}
-          />
-          <SettingToggle
-            label="Track Opens"
-            description="Include tracking pixel in emails to measure open rates. May be blocked by privacy features."
-            defaultChecked={true}
-            disabled={!canManage}
-          />
-          <SettingToggle
-            label="Track Clicks"
-            description="Wrap links to track click-through rates."
-            defaultChecked={true}
-            disabled={!canManage}
-          />
-          <SettingToggle
-            label="Auto-suppress Bounced Emails"
-            description="Automatically add hard-bounced emails to suppression list to protect sender reputation."
-            defaultChecked={true}
-            disabled={!canManage}
-          />
-          <SettingToggle
-            label="Auto-suppress Complaints"
-            description="Automatically suppress emails that generate spam complaints."
-            defaultChecked={true}
-            disabled={!canManage}
-          />
-          <SettingToggle
-            label="Include Unsubscribe Link"
-            description="Automatically append unsubscribe link to all marketing emails (required by CAN-SPAM/GDPR)."
-            defaultChecked={true}
-            disabled={!canManage}
-          />
         </div>
       </section>
-
-      {/* Data Retention */}
-      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-blue-50 text-blue-600"><Database size={20} /></span>
-          <div>
-            <h2 className="font-semibold text-slate-900">Data Retention</h2>
-            <p className="text-sm text-slate-500">Configure how long to keep email analytics and delivery data.</p>
-          </div>
-        </div>
-
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Delivery Data Retention (days)</label>
-            <input
-              type="number"
-              defaultValue="90"
-              min="30"
-              max="730"
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              disabled={!canManage}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Webhook Event Retention (days)</label>
-            <input
-              type="number"
-              defaultValue="30"
-              min="7"
-              max="365"
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              disabled={!canManage}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Automation Execution Logs (days)</label>
-            <input
-              type="number"
-              defaultValue="180"
-              min="30"
-              max="730"
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              disabled={!canManage}
-            />
-          </div>
-        </div>
-
-        {canManage && (
-          <div className="mt-4">
-            <button className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">
-              <Save size={14} /> Save Retention Settings
-            </button>
-          </div>
-        )}
-      </section>
-
-      {/* Test Email */}
-      {canManage && resendIntegration?.status === "CONNECTED" && (
-        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center gap-3">
-            <span className="grid size-10 place-items-center rounded-xl bg-purple-50 text-purple-600"><Send size={20} /></span>
-            <div>
-              <h2 className="font-semibold text-slate-900">Test Email</h2>
-              <p className="text-sm text-slate-500">Send a test email to verify your configuration.</p>
-            </div>
-          </div>
-          <div className="mt-4">
-            <button className="inline-flex items-center gap-2 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-purple-700">
-              <Send size={14} /> Send Test Email
-            </button>
-          </div>
-        </section>
-      )}
     </div>
   );
 }
