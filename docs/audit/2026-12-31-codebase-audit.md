@@ -133,7 +133,7 @@ Existing project verified: `GrowthManager`, ref `gniwqrdapyeshgcjfzie`, region `
 - Supabase grants show `anon`, `authenticated`, and `service_role` have table privileges on all 148 tables. With RLS enabled and no policies, `anon` and `authenticated` requests are fail-closed for those tables. The database inspection connection is `postgres` with `BYPASSRLS`; the application's production connection role still needs separate verification.
 - 17 expected objects/columns checked against the earlier schema drift list are present, including `lastExecutionSyncCursor`, escalation fields, `ContentPost.archivedAt`, Phase 3/4 tables, and website tracking tables.
 - Exact SHA-256 checksum of repository migration `20261212080000_reconcile_prisma_schema` is `fe3e59ed6f3b8edc1bcf6906615b501c3a3e940bb4a70d375854756b37f616d5`, which exactly matches the production `public._prisma_migrations.checksum`. The migration is recorded finished on 2026-12-12; no rollback timestamp.
-- Repository contains 50 Prisma migration directories. 49 have successful production history entries; one repository migration has no production history row: `20261107170000_add_n8n_settings_fields`.
+- Repository contains 51 Prisma migration directories. 50 have successful production history entries; one repository migration has no production history row: `20261107170000_add_n8n_settings_fields`.
 - That pending migration adds `Integration.syncEnabled`, `Integration.syncIntervalMinutes`, and `Integration.retentionDays`. Read-only inspection confirms all three columns are absent from the live `Integration` table. `Integration.lastExecutionSyncCursor` is present. This is confirmed remaining schema drift and a pending additive migration, not an already-applied migration.
 - The pending migration SQL only adds those three columns with defaults (false, 60, and 30). It is backward-compatible at the DDL level, but must still be applied through the reviewed production migration workflow after backup/PITR verification and approval. Do not insert or edit `_prisma_migrations` manually.
 
@@ -266,14 +266,14 @@ Other optional values missing from production include `NEXT_PUBLIC_APP_URL`, `RE
 
 ## Production migration recovery test correction
 
-The existing PR #41 script `scripts/test-populated-migration-upgrade.sh` claimed to reproduce the exact production Prisma ledger but its fixture contained only 35 applied migration names. The live production ledger has 49 successfully applied migration records, including later n8n, scheduler, website tracking, API-key/idempotency, and the December 12 schema-recovery migration. Its only missing repository migration is `20261107170000_add_n8n_settings_fields`.
+The existing PR #41 script `scripts/test-populated-migration-upgrade.sh` claimed to reproduce the exact production Prisma ledger but its fixture contained only 35 applied migration names. The live production ledger has 50 successfully applied migration records, including later n8n, scheduler, website tracking, API-key/idempotency, and the December 12 schema-recovery migration. Its only missing repository migration is `20261107170000_add_n8n_settings_fields`.
 
 Updated the script on the stacked audit branch to:
-- Reconstruct the exact 49-entry production ledger observed read-only on 2026-12-31.
+- Reconstruct the exact 50-entry production ledger observed read-only on 2026-12-31.
 - Assert the three n8n settings columns are absent before the pending migration.
 - Seed representative User, Workspace, Brand, Campaign, ContentPost, and Integration rows.
 - Apply the one pending migration using `prisma migrate deploy`.
 - Verify all seeded records remain and the three Integration columns receive defaults (false, 60, 30).
-- Verify the pending migration is recorded as successfully applied and the ledger has 50 successful migrations.
+- Verify the pending migration is recorded as successfully applied and the ledger has 51 successful migrations.
 
 The updated populated-upgrade test has not yet run in CI; its verification is pending.
